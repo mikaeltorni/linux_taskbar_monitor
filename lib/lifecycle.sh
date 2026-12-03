@@ -108,6 +108,12 @@ detect_rm_process_popup() {
   window="$(resource_monitor_top_window_minutes)" || return 1
   grep -q "const patchedMinutes = ${window};" "$js"
 }
+# detect_rm_low_resource_flash: the flash patcher injects the low-resource flash
+# support block into extension.js. Its presence is the deterministic live signal.
+detect_rm_low_resource_flash() {
+  local js; js="$(_rm_extension_js)"
+  [ -f "$js" ] && grep -q "Low-resource flash support" "$js"
+}
 detect_window_rules() {
   # Require a real extension tree (metadata.json), not an empty leftover dir.
   # The X11 skip marker only satisfies detect while still on X11/XOrg —
@@ -151,6 +157,7 @@ uninstall_rm_vram() { uninstall_rm_source_patch rm_vram; }
 uninstall_rm_per_disk() { uninstall_rm_source_patch rm_per_disk; }
 uninstall_rm_hide_eth_icon() { uninstall_rm_source_patch rm_hide_eth_icon; }
 uninstall_rm_process_popup() { uninstall_rm_source_patch rm_process_popup; }
+uninstall_rm_low_resource_flash() { uninstall_rm_source_patch rm_low_resource_flash; }
 
 # uninstall_rm_refresh_interval — Revert live refreshtime away from the
 # configured value and drop the persist file so detect_rm_refresh_interval

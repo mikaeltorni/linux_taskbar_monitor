@@ -605,3 +605,17 @@ patch_resource_monitor_per_disk() {
   fi
   _isc_mark_installed "rm_per_disk" || true
 }
+
+# patch_resource_monitor_low_resource_flash - Slowly blink the RAM indicator when
+# free RAM drops below 15% and the disk-space indicator when under 5% free space
+# remains. No upstream GSetting offers panel flashing, so this is a source patch
+# over extension.js and services/refreshers.js.
+patch_resource_monitor_low_resource_flash() {
+  msg "Applying Resource Monitor low-resource flashing patch (RAM < 15% free, disk < 5% free)"
+  ensure_rm_monitor_bin || { msg "rm-monitor unavailable; skipping low-resource flashing patch"; return 1; }
+  if ! rm_monitor patch-flash "$(resource_monitor_ext_dir)"; then
+    msg "ERROR: patch-flash failed" >&2
+    return 1
+  fi
+  _isc_mark_installed "rm_low_resource_flash" || true
+}

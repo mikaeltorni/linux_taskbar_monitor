@@ -51,6 +51,7 @@ def test_patches_guard_on_rm_monitor():
         ("patch_resource_monitor_eth_icon", "patch-eth-icon"),
         ("patch_resource_monitor_process_popup", "patch-process-popup"),
         ("apply_resource_monitor_spacing_mode", "patch-stable-width"),
+        ("patch_resource_monitor_low_resource_flash", "patch-flash"),
     ):
         assert f"{fn}()" in source
         body = source.split(f"{fn}()", 1)[1].split("\n}", 1)[0]

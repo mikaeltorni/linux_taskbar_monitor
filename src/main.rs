@@ -19,6 +19,7 @@ mod logging;
 mod patch_colors;
 mod patch_disk;
 mod patch_eth_icon;
+mod patch_flash;
 mod patch_metadata;
 mod patch_process_popup;
 mod patch_refresh;
@@ -134,6 +135,21 @@ enum Command {
         /// Path to the extension's panel/containers.js.
         containers: PathBuf,
     },
+
+    /// Flash the RAM/disk panel indicators slowly when the resource runs low.
+    PatchFlash {
+        /// Flash the RAM indicator when free RAM drops below this percent.
+        #[arg(long, default_value_t = patch_flash::DEFAULT_RAM_FREE_PERCENT)]
+        ram_free_percent: u32,
+        /// Flash the disk-space indicator when free space drops below this percent.
+        #[arg(long, default_value_t = patch_flash::DEFAULT_DISK_FREE_PERCENT)]
+        disk_free_percent: u32,
+        /// Blink half-period in milliseconds (slow flash).
+        #[arg(long, default_value_t = patch_flash::DEFAULT_FLASH_INTERVAL_MS)]
+        interval_ms: u32,
+        /// Installed Resource Monitor extension directory.
+        extension_dir: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -176,6 +192,17 @@ fn main() -> ExitCode {
         Command::PatchStableWidth { mode, containers } => {
             patch_stable_width::run(&mode, &containers)
         }
+        Command::PatchFlash {
+            ram_free_percent,
+            disk_free_percent,
+            interval_ms,
+            extension_dir,
+        } => patch_flash::run(
+            &extension_dir,
+            ram_free_percent,
+            disk_free_percent,
+            interval_ms,
+        ),
     };
 
     ExitCode::from(u8::try_from(code).unwrap_or(1))
@@ -248,6 +275,18 @@ mod tests {
                 "compact",
                 "containers.js",
             ],
+            vec!["rm-monitor", "patch-flash", "/ext"],
+            vec![
+                "rm-monitor",
+                "patch-flash",
+                "--ram-free-percent",
+                "20",
+                "--disk-free-percent",
+                "10",
+                "--interval-ms",
+                "1500",
+                "/ext",
+            ],
         ];
 
         for invocation in invocations {
@@ -274,6 +313,27 @@ mod tests {
             Command::PatchProcessPopup { window_minutes, .. } => {
                 assert_eq!(window_minutes, 10);
                 assert_eq!(window_minutes, patch_process_popup::DEFAULT_WINDOW_MINUTES);
+            }
+            _ => panic!("unexpected subcommand"),
+        }
+    }
+
+    #[test]
+    fn flash_thresholds_default_to_15_5_percent_and_1000_ms() {
+        let cli = Cli::try_parse_from(["rm-monitor", "patch-flash", "/ext"]).expect("parse");
+        match cli.command {
+            Command::PatchFlash {
+                ram_free_percent,
+                disk_free_percent,
+                interval_ms,
+                ..
+            } => {
+                assert_eq!(ram_free_percent, patch_flash::DEFAULT_RAM_FREE_PERCENT);
+                assert_eq!(disk_free_percent, patch_flash::DEFAULT_DISK_FREE_PERCENT);
+                assert_eq!(interval_ms, patch_flash::DEFAULT_FLASH_INTERVAL_MS);
+                assert_eq!(ram_free_percent, 15);
+                assert_eq!(disk_free_percent, 5);
+                assert_eq!(interval_ms, 1000);
             }
             _ => panic!("unexpected subcommand"),
         }
