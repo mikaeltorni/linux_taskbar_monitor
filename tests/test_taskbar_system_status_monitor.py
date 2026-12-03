@@ -564,3 +564,43 @@ def test_top_users_popup_covers_every_panel_metric():
     assert "WINDOW_PLACEHOLDER" in popup
     assert "U2TSSM" in popup
     assert "MAX_WINDOW_MINUTES" in popup
+
+
+def test_low_resource_flash_is_a_separate_default_on_component():
+    """RAM/disk low-resource flashing is wired as its own selectable component."""
+    components = (ROOT_DIR / "installer" / "components.sh").read_text(encoding="utf-8")
+    row = next(
+        line
+        for line in components.splitlines()
+        if line.strip().startswith('"rm_low_resource_flash|')
+    )
+    assert "|on|" in row, "rm_low_resource_flash must default on like the other rm_* tweaks"
+    for fn in (
+        "patch_resource_monitor_low_resource_flash",
+        "detect_rm_low_resource_flash",
+        "uninstall_rm_low_resource_flash",
+    ):
+        assert fn in row, fn
+
+    lib = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
+    assert "patch_resource_monitor_low_resource_flash()" in lib
+    assert 'rm_monitor patch-flash "$(resource_monitor_ext_dir)"' in lib
+
+    lifecycle = (ROOT_DIR / "lib" / "lifecycle.sh").read_text(encoding="utf-8")
+    assert 'grep -q "Low-resource flash support"' in lifecycle
+    assert (
+        "uninstall_rm_low_resource_flash() { uninstall_rm_source_patch rm_low_resource_flash; }"
+        in lifecycle
+    )
+
+    flash = (ROOT_DIR / "src" / "patch_flash.rs").read_text(encoding="utf-8")
+    # RAM flashes below 15% free, disk below 5% free; both go through the
+    # injected controller so a single timer drives every flashing indicator.
+    assert "DEFAULT_RAM_FREE_PERCENT: u32 = 15" in flash
+    assert "DEFAULT_DISK_FREE_PERCENT: u32 = 5" in flash
+    assert '_flashSet("ram", freePercent <' in flash
+    assert "_flashNoteDiskFree(" in flash
+
+    readme = (ROOT_DIR / "README.md").read_text(encoding="utf-8")
+    assert "rm_low_resource_flash" in readme
+    assert "patch-flash" in readme

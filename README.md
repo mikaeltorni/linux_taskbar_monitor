@@ -77,8 +77,8 @@ It downloads Resource Monitor v27 and configures the panel for CPU, RAM,
 `/home` disk usage/activity, ethernet, and GPU status. The mandatory core also
 enables configurable 100–2000 ms refreshes (500 ms by default). Optional
 default-on components then patch GPU VRAM display, per-disk rows, gradient
-colors, ethernet icon hide, process popup, and panel spacing — unless you
-deselect them.
+colors, ethernet icon hide, process popup, panel spacing, and low-resource
+flashing — unless you deselect them.
 
 Resource Monitor is developed by [0ry0n](https://github.com/0ry0n/Resource_Monitor)
 under GPL-3.0. The installer downloads and patches that extension; the
@@ -161,6 +161,7 @@ bash scripts/build_rm_monitor.sh
 | `patch-colors` | 256-step gradient indicator colors |
 | `patch-eth-icon` | Hide ethernet icon, keep Mbps |
 | `patch-process-popup` | Left-click top-users popup; `--window-minutes N` |
+| `patch-flash` | Slow RAM/disk low-resource flashing; `--ram-free-percent N` (15), `--disk-free-percent N` (5), `--interval-ms N` (1000) |
 | `patch-stable-width` | `--mode stable\|compact` reserved widths |
 
 `configure-resource-monitor` flags:
@@ -216,6 +217,18 @@ as colored GB with a secondary activity %. Its gradient uses the filesystem's
 current capacity: 0 GB free is red, half free is yellow, and fully free is
 green.
 
+### Low-resource flashing
+
+The `rm_low_resource_flash` component (default on) makes the panel warn when a
+resource runs low: the RAM indicator starts **flashing slowly** (a 1 s opacity
+blink) once less than **15% of RAM is free**, and the disk-space indicator
+flashes the same way when **under 5% free space** remains on a monitored
+filesystem. The blink stops and the indicator returns to full opacity as soon
+as the resource recovers. The patch is applied by
+`rm-monitor patch-flash <extension-dir>`; thresholds and blink speed are
+baked in at patch time via `--ram-free-percent`, `--disk-free-percent`, and
+`--interval-ms`.
+
 ## Component selection
 
 ```bash
@@ -255,6 +268,7 @@ runs before component selection on fresh installs). Optional default-on componen
 | `rm_panel_spacing` | Panel spacing (stable/compact) | on, stable |
 | `rm_hide_eth_icon` | Hide ethernet icon (keep Mbps) | on |
 | `rm_process_popup` | Top-users popup (left-click) | on, 10 min |
+| `rm_low_resource_flash` | Low-resource flashing (RAM < 15% free, disk < 5% free) | on |
 | `window_rules` | App window-rules (Wayland install; X11 skip marker) | off |
 
 ## Troubleshooting

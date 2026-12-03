@@ -37,6 +37,7 @@ detect_rm_per_disk && fail "detect_rm_per_disk should reject a clean refreshers.
 detect_rm_vram && fail "detect_rm_vram should reject unpatched bracket labels"
 detect_rm_hide_eth_icon && fail "detect_rm_hide_eth_icon should reject clean mainGui.js"
 detect_rm_process_popup && fail "detect_rm_process_popup should reject clean extension.js"
+detect_rm_low_resource_flash && fail "detect_rm_low_resource_flash should reject clean extension.js"
 detect_window_rules && fail "detect_window_rules should reject missing app-rules@local"
 
 # --- Present state: patch markers injected ---------------------------------
@@ -58,6 +59,11 @@ detect_rm_process_popup || fail "detect_rm_process_popup should accept marker pl
 printf '90\n' >"$(resource_monitor_top_window_file)"
 detect_rm_process_popup && fail "detect_rm_process_popup should reject a window that no longer matches the patched source"
 printf '60\n' >"$(resource_monitor_top_window_file)"
+# Low-resource flash detect keys off the flash support block in extension.js.
+FLASH_MARKER='// ── Low-resource flash support (patched by rm-monitor patch-flash) ──'
+detect_rm_low_resource_flash && fail "detect_rm_low_resource_flash should reject an extension.js without the flash marker"
+printf '%s\n' "$FLASH_MARKER" >>"$EXT_DIR/extension.js"
+detect_rm_low_resource_flash || fail "detect_rm_low_resource_flash should accept the flash marker in extension.js"
 detect_rm_hide_eth_icon && fail "detect_rm_hide_eth_icon should reject unpatched mainGui.js"
 
 # --- VRAM / eth-icon patched state ----------------------------------------
