@@ -342,7 +342,18 @@ def test_installer_apt_installs_runtime_deps():
     assert "ensure_runtime_deps" in install
     assert "apt_install curl unzip libglib2.0-bin" in install
     core = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
-    assert "skipping zip integrity check" in core
+    # Zip integrity verification is MANDATORY: an unset/empty pin must
+    # hard-fail (fail closed), never warn-and-skip.
+    assert "skipping zip integrity check" not in core
+    assert "RESOURCE_MONITOR_EXTENSION_SHA256 is unset or empty" in core
+    assert "refusing to install an unverified Resource Monitor zip" in core
+    assert "sha256sum -c -" in core
+    assert "SHA-256 mismatch" in core
+    # The pinned default hash stays in install.sh and cannot be emptied silently.
+    assert (
+        'RESOURCE_MONITOR_EXTENSION_SHA256:-761f422933ed8e76b0c4653ae7bce5862902920cb7e9f4de2cec23b899d6d170'
+        in install
+    )
 
 
 def test_core_syncs_user_schema_for_refreshtime():

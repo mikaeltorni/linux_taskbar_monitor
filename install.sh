@@ -62,6 +62,9 @@ SESSION_TYPE="${SESSION_TYPE:-unknown}"
 RESOURCE_MONITOR_EXTENSION_ID="${RESOURCE_MONITOR_EXTENSION_ID:-Resource_Monitor@Ory0n}"
 RESOURCE_MONITOR_EXTENSION_URL="${RESOURCE_MONITOR_EXTENSION_URL:-https://extensions.gnome.org/extension-data/Resource_MonitorOry0n.v27.shell-extension.zip}"
 RESOURCE_MONITOR_EXTENSION_SHA256="${RESOURCE_MONITOR_EXTENSION_SHA256:-761f422933ed8e76b0c4653ae7bce5862902920cb7e9f4de2cec23b899d6d170}"
+# The pinned SHA-256 above is MANDATORY: lib/gnome_extensions.sh refuses to
+# install the zip when RESOURCE_MONITOR_EXTENSION_SHA256 is unset/empty (fail
+# closed), so an empty value can never silently skip verification here.
 # Panel refresh interval in milliseconds. The repository-owned configurator
 # persists the selected value; this environment variable supports scripted
 # clean installs and defaults to 500 ms.

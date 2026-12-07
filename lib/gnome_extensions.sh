@@ -403,11 +403,14 @@ install_resource_monitor_core() {
   trap 'rm -rf "$tmpdir"' RETURN
 
   curl -fL "$RESOURCE_MONITOR_EXTENSION_URL" -o "$zip_file"
-  if [ -n "$RESOURCE_MONITOR_EXTENSION_SHA256" ]; then
-    printf "%s  %s\n" "$RESOURCE_MONITOR_EXTENSION_SHA256" "$zip_file" | sha256sum -c -
-  else
-    msg "WARNING: RESOURCE_MONITOR_EXTENSION_SHA256 is empty; skipping zip integrity check"
+  if [ -z "$RESOURCE_MONITOR_EXTENSION_SHA256" ]; then
+    msg "ERROR: RESOURCE_MONITOR_EXTENSION_SHA256 is unset or empty; refusing to install an unverified Resource Monitor zip"
+    return 1
   fi
+  printf "%s  %s\n" "$RESOURCE_MONITOR_EXTENSION_SHA256" "$zip_file" | sha256sum -c - || {
+    msg "ERROR: Resource Monitor zip SHA-256 mismatch (expected $RESOURCE_MONITOR_EXTENSION_SHA256)"
+    return 1
+  }
 
   # Stage extract + refresh patch + metadata pin BEFORE touching the live tree
   # so a patch/pin failure leaves the previously working extension intact.
