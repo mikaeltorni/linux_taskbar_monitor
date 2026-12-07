@@ -189,7 +189,7 @@ Environment overrides (used when no persisted file exists yet):
 | `RESOURCE_MONITOR_EXTENSION_SHA256` | Zip checksum |
 | `RESOURCE_MONITOR_SPACING_MODE` | `stable` or `compact` (seed; file wins if present) |
 | `RESOURCE_MONITOR_REFRESH_INTERVAL_MS` | 100–2000 (default 500; file wins if present) |
-| `RM_MONITOR_RUST_IMAGE` | Container image for builds (default `rust:1-bookworm`) |
+| `RM_MONITOR_RUST_IMAGE` | Container image for builds (default `rust:1.99.1-bookworm`) |
 | `ISC_FUNCTIONS_DIR` | Explicit framework checkout (exclusive when set; missing path forces built-in fallback) |
 | `ISC_FUNCTIONS_REF` | Explicit Git ref that opts into downloading and running the shared framework when no local checkout exists |
 
