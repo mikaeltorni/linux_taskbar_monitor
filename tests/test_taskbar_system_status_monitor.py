@@ -349,11 +349,83 @@ def test_installer_apt_installs_runtime_deps():
     assert "refusing to install an unverified Resource Monitor zip" in core
     assert "sha256sum -c -" in core
     assert "SHA-256 mismatch" in core
-    # The pinned default hash stays in install.sh and cannot be emptied silently.
+    # The pinned default hash stays in install.sh as a plain constant and cannot
+    # be emptied silently.
     assert (
-        'RESOURCE_MONITOR_EXTENSION_SHA256:-761f422933ed8e76b0c4653ae7bce5862902920cb7e9f4de2cec23b899d6d170'
+        'RESOURCE_MONITOR_DEFAULT_EXTENSION_SHA256="761f422933ed8e76b0c4653ae7bce5862902920cb7e9f4de2cec23b899d6d170"'
         in install
     )
+    # Pair rule: pinned URL/ID defaults are plain constants and a URL/ID override
+    # without a matching SHA256 override fails closed.
+    assert (
+        'RESOURCE_MONITOR_DEFAULT_EXTENSION_URL="https://extensions.gnome.org/extension-data/Resource_MonitorOry0n.v27.shell-extension.zip"'
+        in install
+    )
+    assert 'RESOURCE_MONITOR_DEFAULT_EXTENSION_ID="Resource_Monitor@Ory0n"' in install
+    assert "not set to a matching override" in install
+
+
+def test_unpaired_resource_monitor_overrides_fail_closed():
+    """A URL or ID override without a matching SHA256 override aborts install.sh.
+
+    Even a read-only --list-components run must refuse: the pair rule fires
+    before any download. A paired URL+SHA256 override must not trip the rule.
+    """
+    default_sha = "761f422933ed8e76b0c4653ae7bce5862902920cb7e9f4de2cec23b899d6d170"
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp) / "home"
+        home.mkdir()
+        bin_dir = Path(tmp) / "bin"
+        bin_dir.mkdir()
+        curl = bin_dir / "curl"
+        curl.write_text("#!/bin/sh\nexit 67\n", encoding="utf-8")
+        curl.chmod(0o755)
+        base_env = {
+            **os.environ,
+            "HOME": str(home),
+            "ISC_FUNCTIONS_DIR": str(Path(tmp) / "missing-framework"),
+            "PATH": str(bin_dir) + ":" + os.environ.get("PATH", ""),
+        }
+        # Lone URL override: refused before any download, even for --list-components.
+        env = dict(base_env, RESOURCE_MONITOR_EXTENSION_URL="https://evil.example/rm.zip")
+        result = subprocess.run(
+            ["bash", str(ROOT_DIR / "install.sh"), "--list-components"],
+            cwd=ROOT_DIR, env=env, capture_output=True, text=True, check=False, timeout=60,
+        )
+        assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)
+        assert "not set to a matching override" in result.stderr, result.stderr
+        # Lone ID override: refused too.
+        env = dict(base_env, RESOURCE_MONITOR_EXTENSION_ID="Evil@evil.example")
+        result = subprocess.run(
+            ["bash", str(ROOT_DIR / "install.sh"), "--list-components"],
+            cwd=ROOT_DIR, env=env, capture_output=True, text=True, check=False, timeout=60,
+        )
+        assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)
+        assert "not set to a matching override" in result.stderr, result.stderr
+        # Paired URL + SHA256 override: the pair rule does not fire and listing works.
+        env = dict(
+            base_env,
+            RESOURCE_MONITOR_EXTENSION_URL="https://example.invalid/rm.zip",
+            RESOURCE_MONITOR_EXTENSION_SHA256="0" * 64,
+        )
+        result = subprocess.run(
+            ["bash", str(ROOT_DIR / "install.sh"), "--list-components"],
+            cwd=ROOT_DIR, env=env, capture_output=True, text=True, check=False, timeout=60,
+        )
+        assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
+        assert "not set to a matching override" not in result.stderr
+        assert "\t" in result.stdout, result.stdout
+        # Default environment: no pair-rule refusal.
+        env = dict(base_env)
+        env.pop("RESOURCE_MONITOR_EXTENSION_URL", None)
+        env.pop("RESOURCE_MONITOR_EXTENSION_ID", None)
+        env.pop("RESOURCE_MONITOR_EXTENSION_SHA256", None)
+        result = subprocess.run(
+            ["bash", str(ROOT_DIR / "install.sh"), "--list-components"],
+            cwd=ROOT_DIR, env=env, capture_output=True, text=True, check=False, timeout=60,
+        )
+        assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
+        assert default_sha in (ROOT_DIR / "install.sh").read_text(encoding="utf-8")
 
 
 def test_core_syncs_user_schema_for_refreshtime():
