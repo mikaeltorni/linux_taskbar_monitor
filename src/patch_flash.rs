@@ -8,14 +8,16 @@
 //!   the blink timer.
 //! - `services/refreshers.js`: `refreshRamValue` passes the RAM value label as
 //!   `flashLabel`, and `refreshDiskSpaceValue` reports every monitored
-//!   filesystem's free bytes so the controller can blink the disk-space box
-//!   when any of them drops below the patched threshold.
+//!   filesystem's free bytes so the controller can blink only that
+//!   filesystem's free-space readout (value + unit) when it drops below the
+//!   patched threshold — the live IO activity % in the same box stays steady.
 //!
 //! The blink is a single `GLib.timeout_add` half-period toggle of the actor's
 //! opacity (slow flash), started lazily when the first indicator registers as
 //! low and stopped when none remain. Idempotent: a second run that already sees
-//! the support marker succeeds without rewriting the files. Missing anchors exit
-//! non-zero (unsupported extension version).
+//! the support marker upgrades a stale controller block in place (or succeeds
+//! without rewriting when identical). Missing anchors exit non-zero
+//! (unsupported extension version).
 
 use std::fs;
 use std::path::Path;
@@ -23,7 +25,10 @@ use std::path::Path;
 use thiserror::Error;
 
 use crate::logging;
-use crate::patch_text::{replace_known_snippet, write_atomic_batch, PatchTargetMissing};
+use crate::patch_text::{
+    replace_known_snippet, replace_stale_block_including_anchor, write_atomic_batch,
+    PatchTargetMissing, StaleBlockOutcome,
+};
 
 /// Default free-RAM percent below which the RAM indicator starts flashing.
 pub const DEFAULT_RAM_FREE_PERCENT: u32 = 15;
@@ -33,6 +38,9 @@ pub const DEFAULT_DISK_FREE_PERCENT: u32 = 5;
 
 /// Default blink half-period in milliseconds (a slow flash).
 pub const DEFAULT_FLASH_INTERVAL_MS: u32 = 1000;
+
+/// Default opacity of a flashing indicator during its dim phase (0-255).
+pub const DEFAULT_DIM_OPACITY: u32 = 128;
 
 /// First line of the injected method block; proves the patch is already applied.
 pub const SUPPORT_MARKER: &str =
@@ -89,14 +97,20 @@ impl From<PatchTargetMissing> for FlashError {
 
 /// Build the flash-controller method block injected before [`NOTIFY_ANCHOR`].
 ///
-/// Parameters: ram_free_percent - free-RAM percent that arms the RAM flash; disk_free_percent - free-space percent that arms the disk flash; interval_ms - blink half-period in milliseconds.
+/// Parameters: ram_free_percent - free-RAM percent that arms the RAM flash; disk_free_percent - free-space percent that arms the disk flash; interval_ms - blink half-period in milliseconds; dim_opacity - opacity (0-255) of a flashing indicator during its dim phase.
 /// Returns: the marker-headed JavaScript method block ending with [`NOTIFY_ANCHOR`].
-fn flash_methods(ram_free_percent: u32, disk_free_percent: u32, interval_ms: u32) -> String {
+fn flash_methods(
+    ram_free_percent: u32,
+    disk_free_percent: u32,
+    interval_ms: u32,
+    dim_opacity: u32,
+) -> String {
     format!(
         r#"{SUPPORT_MARKER}
     // Slowly blink a panel indicator while its resource runs low: the RAM
-    // label while free RAM stays below {ram_free_percent}%, the disk-space box
-    // while any monitored filesystem stays below {disk_free_percent}% free.
+    // label while free RAM stays below {ram_free_percent}%, and only the
+    // free-space readout of a monitored filesystem while it stays below
+    // {disk_free_percent}% free (the live IO activity % is not flashed).
     _flashEnsureState() {{
       if (!this._flashActors) this._flashActors = new Map();
       if (!this._flashLowDisks) this._flashLowDisks = new Set();
@@ -130,7 +144,13 @@ fn flash_methods(ram_free_percent: u32, disk_free_percent: u32, interval_ms: u32
       }} else {{
         this._flashLowDisks.delete(filesystem);
       }}
-      this._flashSet("diskSpace", this._flashLowDisks.size > 0, this._diskSpaceBox);
+      // Flash only this filesystem's free-space value and unit labels, never
+      // the whole box: the live IO activity % shares the box and must not blink.
+      const box = this._diskSpaceBox;
+      const value = box && box._elementsValue ? box._elementsValue[filesystem] : null;
+      const unit = box && box._elementsUnit ? box._elementsUnit[filesystem] : null;
+      this._flashSet("diskSpace:" + filesystem, low, value || box);
+      this._flashSet("diskSpaceUnit:" + filesystem, low && !!unit, unit);
     }}
 
     _flashSyncTimer() {{
@@ -149,7 +169,7 @@ fn flash_methods(ram_free_percent: u32, disk_free_percent: u32, interval_ms: u32
 
     _flashTick() {{
       this._flashDim = !this._flashDim;
-      const opacity = this._flashDim ? 64 : 255;
+      const opacity = this._flashDim ? {dim_opacity} : 255;
       if (this._flashActors) {{
         this._flashActors.forEach((actor) => {{
           try {{
@@ -210,25 +230,60 @@ fn memory_display_tail(ram_free_percent: u32) -> String {
 }
 
 /// Patch `extension.js`: inject the flash controller, hook `_applyMemoryDisplay`,
-/// and stop the timer from `destroy()`.
+/// and stop the timer from `destroy()`. When the support marker is already
+/// present, the controller block is upgraded in place instead of skipped, so
+/// re-running the patcher rolls out new thresholds/opacity to installed
+/// extensions.
 ///
-/// Parameters: content - current extension.js text; ram_free_percent - RAM free-% threshold; disk_free_percent - disk free-% threshold; interval_ms - blink half-period ms.
-/// Returns: `(patched_text, changed)`; `changed` is false when the marker already proves the patch.
+/// Parameters: content - current extension.js text; ram_free_percent - RAM free-% threshold; disk_free_percent - disk free-% threshold; interval_ms - blink half-period ms; dim_opacity - dim-phase opacity 0-255.
+/// Returns: `(patched_text, changed)`; `changed` is false when the marker proves the patch is already current.
 fn patch_extension_js(
     content: &str,
     ram_free_percent: u32,
     disk_free_percent: u32,
     interval_ms: u32,
+    dim_opacity: u32,
 ) -> Result<(String, bool), FlashError> {
     if content.contains(SUPPORT_MARKER) {
-        logging::info("Low-resource flash already patched — skipping");
-        return Ok((content.to_string(), false));
+        // Already patched: upgrade a stale controller block in place. The
+        // block spans SUPPORT_MARKER through NOTIFY_ANCHOR (its own tail).
+        match replace_stale_block_including_anchor(
+            content,
+            SUPPORT_MARKER,
+            NOTIFY_ANCHOR,
+            &flash_methods(
+                ram_free_percent,
+                disk_free_percent,
+                interval_ms,
+                dim_opacity,
+            ),
+        ) {
+            StaleBlockOutcome::Replaced(upgraded) => {
+                logging::info("Upgraded stale low-resource flash controller block");
+                println!("Upgraded low-resource flash controller block in place");
+                return Ok((upgraded, true));
+            }
+            StaleBlockOutcome::Unchanged => {
+                logging::info("Low-resource flash already patched — skipping");
+                return Ok((content.to_string(), false));
+            }
+            StaleBlockOutcome::AnchorsMissing => {
+                return Err(FlashError::MissingTarget(
+                    "extension.js flash block bounds".to_string(),
+                ));
+            }
+        }
     }
 
     let (with_methods, _) = replace_known_snippet(
         content,
         &[NOTIFY_ANCHOR],
-        &flash_methods(ram_free_percent, disk_free_percent, interval_ms),
+        &flash_methods(
+            ram_free_percent,
+            disk_free_percent,
+            interval_ms,
+            dim_opacity,
+        ),
         SUPPORT_MARKER,
         "extension.js flash-controller block",
     )?;
@@ -289,13 +344,14 @@ fn patch_refreshers_js(content: &str) -> Result<(String, bool), FlashError> {
 
 /// Patch the installed extension directory in one atomic batch.
 ///
-/// Parameters: extension_dir - installed Resource Monitor extension directory; ram_free_percent - RAM free-% threshold; disk_free_percent - disk free-% threshold; interval_ms - blink half-period ms.
+/// Parameters: extension_dir - installed Resource Monitor extension directory; ram_free_percent - RAM free-% threshold; disk_free_percent - disk free-% threshold; interval_ms - blink half-period ms; dim_opacity - dim-phase opacity 0-255.
 /// Returns: `Ok(true)` when files were rewritten, `Ok(false)` when already patched, `Err` when anchors are missing or files cannot be read.
 pub fn patch_extension(
     extension_dir: &Path,
     ram_free_percent: u32,
     disk_free_percent: u32,
     interval_ms: u32,
+    dim_opacity: u32,
 ) -> Result<bool, FlashError> {
     let extension_js = extension_dir.join("extension.js");
     let refreshers_js = extension_dir.join("services").join("refreshers.js");
@@ -310,6 +366,7 @@ pub fn patch_extension(
         ram_free_percent,
         disk_free_percent,
         interval_ms,
+        dim_opacity,
     )?;
     let (patched_refreshers, ref_changed) = patch_refreshers_js(&refreshers_content)?;
 
@@ -327,26 +384,29 @@ pub fn patch_extension(
 
 /// CLI entry point for the low-resource flash patcher.
 ///
-/// Parameters: extension_dir - installed Resource Monitor extension directory; ram_free_percent - RAM free-% threshold; disk_free_percent - disk free-% threshold; interval_ms - blink half-period ms.
+/// Parameters: extension_dir - installed Resource Monitor extension directory; ram_free_percent - RAM free-% threshold; disk_free_percent - disk free-% threshold; interval_ms - blink half-period ms; dim_opacity - dim-phase opacity 0-255.
 /// Returns: exit code 0 on success (including already-patched), 1 on failure.
 pub fn run(
     extension_dir: &Path,
     ram_free_percent: u32,
     disk_free_percent: u32,
     interval_ms: u32,
+    dim_opacity: u32,
 ) -> i32 {
     logging::info(format!(
-        "patch-flash dir={} ram<{}% disk<{}% interval={}ms",
+        "patch-flash dir={} ram<{}% disk<{}% interval={}ms dim={}",
         extension_dir.display(),
         ram_free_percent,
         disk_free_percent,
-        interval_ms
+        interval_ms,
+        dim_opacity
     ));
     match patch_extension(
         extension_dir,
         ram_free_percent,
         disk_free_percent,
         interval_ms,
+        dim_opacity,
     ) {
         Ok(true) => {
             println!(
@@ -429,18 +489,31 @@ mod tests {
 
     #[test]
     fn flash_methods_bake_the_thresholds_and_marker() {
-        let block = flash_methods(15, 5, 1000);
+        let block = flash_methods(15, 5, 1000, 128);
         assert!(block.starts_with(SUPPORT_MARKER));
         assert!(block.contains("free RAM stays below 15%"));
-        assert!(block.contains("below 5% free"));
+        assert!(block.contains("5% free"));
         assert!(block.contains("GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000,"));
+        assert!(block.contains("this._flashDim ? 128 : 255"));
         assert!(block.ends_with(NOTIFY_ANCHOR));
     }
 
     #[test]
+    fn disk_flash_targets_only_the_free_space_labels_not_the_whole_box() {
+        let block = flash_methods(15, 5, 1000, 128);
+        // Per-filesystem value + unit labels are flashed...
+        assert!(block.contains("box._elementsValue[filesystem]"));
+        assert!(block.contains("box._elementsUnit[filesystem]"));
+        assert!(block.contains("\"diskSpace:\" + filesystem"));
+        assert!(block.contains("\"diskSpaceUnit:\" + filesystem"));
+        // ...never the shared box key (which would also blink the IO activity %).
+        assert!(!block.contains("_flashSet(\"diskSpace\","));
+    }
+
+    #[test]
     fn extension_js_gets_controller_ram_hook_and_destroy_cleanup() {
-        let (patched, changed) =
-            patch_extension_js(UPSTREAM_EXTENSION_JS, 15, 5, 1000).expect("patch upstream fixture");
+        let (patched, changed) = patch_extension_js(UPSTREAM_EXTENSION_JS, 15, 5, 1000, 128)
+            .expect("patch upstream fixture");
         assert!(changed);
         assert!(patched.contains(SUPPORT_MARKER));
         assert!(patched.contains("_flashNoteDiskFree(filesystem, availableBytes, totalBytes)"));
@@ -449,6 +522,29 @@ mod tests {
         // The upstream method bodies survive around the injected block.
         assert!(patched.contains("_notifyMemoryAlert(title, message) {"));
         assert!(patched.contains("valueLabel.style = this._getUsageColor(display.value, colors);"));
+    }
+
+    #[test]
+    fn stale_controller_block_is_upgraded_in_place() {
+        // First generation of the patch (whole-box disk flash, dim 64).
+        let (old_patched, _) =
+            patch_extension_js(UPSTREAM_EXTENSION_JS, 15, 5, 1000, 64).expect("old patch");
+        assert!(old_patched.contains("this._flashDim ? 64 : 255"));
+        // Re-running with the new dim opacity upgrades instead of skipping.
+        let (upgraded, changed) =
+            patch_extension_js(&old_patched, 15, 5, 1000, 128).expect("upgrade");
+        assert!(changed);
+        assert!(upgraded.contains("this._flashDim ? 128 : 255"));
+        assert!(upgraded.contains("box._elementsValue[filesystem]"));
+        // Exactly one controller block — no duplicated method definitions.
+        assert_eq!(upgraded.matches(SUPPORT_MARKER).count(), 1);
+        assert_eq!(upgraded.matches("_flashStop() {").count(), 1);
+        assert_eq!(upgraded.matches("_flashNoteDiskFree(").count(), 1);
+        // A further run with the same parameters is a no-op.
+        let (again, changed_again) =
+            patch_extension_js(&upgraded, 15, 5, 1000, 128).expect("re-run");
+        assert!(!changed_again);
+        assert_eq!(again, upgraded);
     }
 
     #[test]
@@ -464,11 +560,11 @@ mod tests {
     #[test]
     fn re_running_the_patch_is_idempotent() {
         let dir = upstream_dir();
-        assert!(patch_extension(dir.path(), 15, 5, 1000).expect("first run"));
+        assert!(patch_extension(dir.path(), 15, 5, 1000, 128).expect("first run"));
         let once = fs::read_to_string(dir.path().join("extension.js")).expect("read");
         let refreshers_once =
             fs::read_to_string(dir.path().join("services").join("refreshers.js")).expect("read");
-        assert!(!patch_extension(dir.path(), 15, 5, 1000).expect("second run"));
+        assert!(!patch_extension(dir.path(), 15, 5, 1000, 128).expect("second run"));
         assert_eq!(
             once,
             fs::read_to_string(dir.path().join("extension.js")).expect("read")
@@ -482,10 +578,10 @@ mod tests {
     #[test]
     fn run_writes_the_patched_files() {
         let dir = upstream_dir();
-        assert_eq!(run(dir.path(), 15, 5, 1000), 0);
+        assert_eq!(run(dir.path(), 15, 5, 1000, 128), 0);
         let extension = fs::read_to_string(dir.path().join("extension.js")).expect("read");
         assert!(extension.contains(SUPPORT_MARKER));
-        assert_eq!(run(dir.path(), 15, 5, 1000), 0);
+        assert_eq!(run(dir.path(), 15, 5, 1000, 128), 0);
     }
 
     #[test]
@@ -498,13 +594,13 @@ mod tests {
             "// nothing to patch\n",
         )
         .expect("write");
-        assert_eq!(run(dir.path(), 15, 5, 1000), 1);
+        assert_eq!(run(dir.path(), 15, 5, 1000, 128), 1);
     }
 
     #[test]
     fn run_exits_one_for_a_missing_directory() {
         let dir = tempfile::tempdir().expect("temp dir");
-        assert_eq!(run(&dir.path().join("missing"), 15, 5, 1000), 1);
+        assert_eq!(run(&dir.path().join("missing"), 15, 5, 1000, 128), 1);
     }
 
     #[test]
@@ -519,7 +615,7 @@ mod tests {
             "// nothing to patch\n",
         )
         .expect("write");
-        assert!(patch_extension(dir.path(), 15, 5, 1000).is_err());
+        assert!(patch_extension(dir.path(), 15, 5, 1000, 128).is_err());
         assert_eq!(
             UPSTREAM_EXTENSION_JS,
             fs::read_to_string(dir.path().join("extension.js")).expect("read")
