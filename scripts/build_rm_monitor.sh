@@ -8,7 +8,7 @@
 #      that can be older-by-content than sources.
 #   2. Existing fresh dist/rm-monitor only when cargo is unavailable and sources
 #      are not newer than the binary (offline / no-toolchain fallback).
-#   3. Docker/Podman rust:1-bookworm image when cargo is missing.
+#   3. Docker/Podman rust:1.99.1-bookworm image when cargo is missing.
 #
 # Usage:
 #   bash scripts/build_rm_monitor.sh           # build into dist/rm-monitor
@@ -25,7 +25,7 @@ DIST_DIR="$REPO_ROOT/dist"
 DIST_BIN="$DIST_DIR/rm-monitor"
 TARGET_BIN="$REPO_ROOT/target/release/rm-monitor"
 PRINT_ONLY=0
-RUST_IMAGE="${RM_MONITOR_RUST_IMAGE:-rust:1-bookworm}"
+RUST_IMAGE="${RM_MONITOR_RUST_IMAGE:-rust:1.99.1-bookworm}"
 
 log() { printf '[build_rm_monitor] %s\n' "$*" >&2; }
 
