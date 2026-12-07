@@ -147,6 +147,9 @@ enum Command {
         /// Blink half-period in milliseconds (slow flash).
         #[arg(long, default_value_t = patch_flash::DEFAULT_FLASH_INTERVAL_MS)]
         interval_ms: u32,
+        /// Opacity (0-255) of a flashing indicator during its dim phase.
+        #[arg(long, default_value_t = patch_flash::DEFAULT_DIM_OPACITY)]
+        dim_opacity: u32,
         /// Installed Resource Monitor extension directory.
         extension_dir: PathBuf,
     },
@@ -196,12 +199,14 @@ fn main() -> ExitCode {
             ram_free_percent,
             disk_free_percent,
             interval_ms,
+            dim_opacity,
             extension_dir,
         } => patch_flash::run(
             &extension_dir,
             ram_free_percent,
             disk_free_percent,
             interval_ms,
+            dim_opacity,
         ),
     };
 
@@ -285,6 +290,8 @@ mod tests {
                 "10",
                 "--interval-ms",
                 "1500",
+                "--dim-opacity",
+                "160",
                 "/ext",
             ],
         ];
@@ -319,21 +326,24 @@ mod tests {
     }
 
     #[test]
-    fn flash_thresholds_default_to_15_5_percent_and_1000_ms() {
+    fn flash_thresholds_default_to_15_5_percent_1000_ms_and_dim_128() {
         let cli = Cli::try_parse_from(["rm-monitor", "patch-flash", "/ext"]).expect("parse");
         match cli.command {
             Command::PatchFlash {
                 ram_free_percent,
                 disk_free_percent,
                 interval_ms,
+                dim_opacity,
                 ..
             } => {
                 assert_eq!(ram_free_percent, patch_flash::DEFAULT_RAM_FREE_PERCENT);
                 assert_eq!(disk_free_percent, patch_flash::DEFAULT_DISK_FREE_PERCENT);
                 assert_eq!(interval_ms, patch_flash::DEFAULT_FLASH_INTERVAL_MS);
+                assert_eq!(dim_opacity, patch_flash::DEFAULT_DIM_OPACITY);
                 assert_eq!(ram_free_percent, 15);
                 assert_eq!(disk_free_percent, 5);
                 assert_eq!(interval_ms, 1000);
+                assert_eq!(dim_opacity, 128);
             }
             _ => panic!("unexpected subcommand"),
         }

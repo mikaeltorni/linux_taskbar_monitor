@@ -598,8 +598,14 @@ def test_low_resource_flash_is_a_separate_default_on_component():
     # injected controller so a single timer drives every flashing indicator.
     assert "DEFAULT_RAM_FREE_PERCENT: u32 = 15" in flash
     assert "DEFAULT_DISK_FREE_PERCENT: u32 = 5" in flash
+    assert "DEFAULT_DIM_OPACITY: u32 = 128" in flash
     assert '_flashSet("ram", freePercent <' in flash
     assert "_flashNoteDiskFree(" in flash
+    # The disk flash must cover only the free-space value/unit labels of the
+    # affected filesystem, never the whole box (the IO activity % shares it).
+    assert "box._elementsValue[filesystem]" in flash
+    assert "box._elementsUnit[filesystem]" in flash
+    assert '_flashSet("diskSpace",' not in flash
 
     readme = (ROOT_DIR / "README.md").read_text(encoding="utf-8")
     assert "rm_low_resource_flash" in readme
