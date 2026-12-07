@@ -161,7 +161,7 @@ bash scripts/build_rm_monitor.sh
 | `patch-colors` | 256-step gradient indicator colors |
 | `patch-eth-icon` | Hide ethernet icon, keep Mbps |
 | `patch-process-popup` | Left-click top-users popup; `--window-minutes N` |
-| `patch-flash` | Slow RAM/disk low-resource flashing; `--ram-free-percent N` (15), `--disk-free-percent N` (5), `--interval-ms N` (1000) |
+| `patch-flash` | Slow RAM/disk low-resource flashing; `--ram-free-percent N` (15), `--disk-free-percent N` (5), `--interval-ms N` (1000), `--dim-opacity N` (128) |
 | `patch-stable-width` | `--mode stable\|compact` reserved widths |
 
 `configure-resource-monitor` flags:
@@ -223,11 +223,15 @@ The `rm_low_resource_flash` component (default on) makes the panel warn when a
 resource runs low: the RAM indicator starts **flashing slowly** (a 1 s opacity
 blink) once less than **15% of RAM is free**, and the disk-space indicator
 flashes the same way when **under 5% free space** remains on a monitored
-filesystem. The blink stops and the indicator returns to full opacity as soon
-as the resource recovers. The patch is applied by
-`rm-monitor patch-flash <extension-dir>`; thresholds and blink speed are
-baked in at patch time via `--ram-free-percent`, `--disk-free-percent`, and
-`--interval-ms`.
+filesystem. Only the free-space readout (value + unit) of the affected
+filesystem blinks — the live IO activity % shown next to it stays steady. The
+blink stops and the indicator returns to full opacity as soon as the resource
+recovers. The patch is applied by
+`rm-monitor patch-flash <extension-dir>`; thresholds, blink speed, and the
+dim-phase opacity (128/255 by default) are baked in at patch time via
+`--ram-free-percent`, `--disk-free-percent`, `--interval-ms`, and
+`--dim-opacity`. Re-running the patcher on an already-patched extension
+upgrades the injected controller in place.
 
 ## Component selection
 
