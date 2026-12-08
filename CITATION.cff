@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: If you use Linux Taskbar Monitor, please cite this repository.
+title: Linux Taskbar Monitor
+type: software
+authors:
+- given-names: Mikael
+  family-names: Törni
+repository-code: https://github.com/mikaeltorni/linux_taskbar_monitor
+license: MIT
+abstract: Linux Taskbar Monitor is an Ubuntu GNOME system monitor installer that adds CPU, memory, disk, network, and GPU
+  metrics to the GNOME panel.
+keywords:
+- gnome-shell
+- system-monitor
+- ubuntu
