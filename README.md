@@ -16,9 +16,11 @@ Ethernet throughput, and GPU/VRAM.
 
 ## Ubuntu GNOME system monitor quickstart
 
-List the installer's configurable components from the checkout:
+Clone the repository and list its installer components:
 
 ```bash
+git clone https://github.com/mikaeltorni/linux_taskbar_monitor.git
+cd linux_taskbar_monitor
 bash install.sh --list-components
 ```
 
