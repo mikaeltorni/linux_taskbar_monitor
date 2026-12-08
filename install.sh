@@ -59,9 +59,27 @@ fi
 SESSION_TYPE="${SESSION_TYPE:-unknown}"
 
 # ── Resource Monitor extension settings ───────────────────────────────────────
-RESOURCE_MONITOR_EXTENSION_ID="${RESOURCE_MONITOR_EXTENSION_ID:-Resource_Monitor@Ory0n}"
-RESOURCE_MONITOR_EXTENSION_URL="${RESOURCE_MONITOR_EXTENSION_URL:-https://extensions.gnome.org/extension-data/Resource_MonitorOry0n.v27.shell-extension.zip}"
-RESOURCE_MONITOR_EXTENSION_SHA256="${RESOURCE_MONITOR_EXTENSION_SHA256:-761f422933ed8e76b0c4653ae7bce5862902920cb7e9f4de2cec23b899d6d170}"
+# Pinned v27 EGO defaults as plain constants (never read from the environment,
+# so no env override can weaken them). Pair rule, checked right below: a
+# RESOURCE_MONITOR_EXTENSION_URL or RESOURCE_MONITOR_EXTENSION_ID override that
+# differs from the pinned default requires a matching
+# RESOURCE_MONITOR_EXTENSION_SHA256 override too, else the installer fails
+# closed before anything is downloaded.
+RESOURCE_MONITOR_DEFAULT_EXTENSION_ID="Resource_Monitor@Ory0n"
+RESOURCE_MONITOR_DEFAULT_EXTENSION_URL="https://extensions.gnome.org/extension-data/Resource_MonitorOry0n.v27.shell-extension.zip"
+RESOURCE_MONITOR_DEFAULT_EXTENSION_SHA256="761f422933ed8e76b0c4653ae7bce5862902920cb7e9f4de2cec23b899d6d170"
+RESOURCE_MONITOR_EXTENSION_ID="${RESOURCE_MONITOR_EXTENSION_ID:-$RESOURCE_MONITOR_DEFAULT_EXTENSION_ID}"
+RESOURCE_MONITOR_EXTENSION_URL="${RESOURCE_MONITOR_EXTENSION_URL:-$RESOURCE_MONITOR_DEFAULT_EXTENSION_URL}"
+RESOURCE_MONITOR_EXTENSION_SHA256="${RESOURCE_MONITOR_EXTENSION_SHA256:-$RESOURCE_MONITOR_DEFAULT_EXTENSION_SHA256}"
+# Pair rule (fail closed): a URL or ID override (set and different from the
+# pinned default) with the SHA256 still at the default pin aborts the installer
+# immediately; a redirected URL/ID can never ride on the default payload pin.
+if { [ "$RESOURCE_MONITOR_EXTENSION_URL" != "$RESOURCE_MONITOR_DEFAULT_EXTENSION_URL" ] \
+    || [ "$RESOURCE_MONITOR_EXTENSION_ID" != "$RESOURCE_MONITOR_DEFAULT_EXTENSION_ID" ]; } \
+  && [ "$RESOURCE_MONITOR_EXTENSION_SHA256" = "$RESOURCE_MONITOR_DEFAULT_EXTENSION_SHA256" ]; then
+  printf 'ERROR: RESOURCE_MONITOR_EXTENSION_URL/ID is overridden but RESOURCE_MONITOR_EXTENSION_SHA256 is not set to a matching override; refusing to install an unverified Resource Monitor zip\n' >&2
+  exit 1
+fi
 # The pinned SHA-256 above is MANDATORY: lib/gnome_extensions.sh refuses to
 # install the zip when RESOURCE_MONITOR_EXTENSION_SHA256 is unset/empty (fail
 # closed), so an empty value can never silently skip verification here.
