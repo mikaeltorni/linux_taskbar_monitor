@@ -223,22 +223,94 @@ for __isc_d in "${__isc_search_paths[@]}"; do
   fi
 done
 unset __isc_search_paths
+
+# __isc_manifest_string MANIFEST KEY — print the value of a top-level string
+# field of a JSON manifest.
+# Parameters: $1 - manifest path; $2 - field key.
+# Returns: zero and prints the value; non-zero when the key is absent.
+__isc_manifest_string() {
+  local value
+  value="$(grep -m1 -oE "\"$2\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" "$1" 2>/dev/null \
+    | sed -E 's/.*:[[:space:]]*"([^"]*)"$/\1/')"
+  [ -n "$value" ] || return 1
+  printf '%s\n' "$value"
+}
+
+# __isc_manifest_file_sha MANIFEST NAME — print the sha256 the manifest pins in
+# its "files" map for one support file.
+# Parameters: $1 - manifest path; $2 - support file name.
+# Returns: zero and prints the 64-hex digest; non-zero when not pinned.
+__isc_manifest_file_sha() {
+  local digest
+  digest="$(grep -m1 -oE "\"$2\"[[:space:]]*:[[:space:]]*\"[0-9a-f]{64}\"" "$1" 2>/dev/null \
+    | grep -oE '[0-9a-f]{64}')"
+  [ -n "$digest" ] || return 1
+  printf '%s\n' "$digest"
+}
+
+# __isc_sha256_of FILE — print the sha256 hex digest of one file.
+# Parameters: $1 - file path.
+# Returns: zero and prints the digest; non-zero when no sha256 tool is available.
+__isc_sha256_of() {
+  local f="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -- "$f" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 -- "$f" | awk '{print $1}'
+  elif command -v openssl >/dev/null 2>&1; then
+    openssl dgst -sha256 -r -- "$f" | awk '{print $1}'
+  else
+    return 1
+  fi
+}
+
 # An explicit directory is exclusive. Never fetch and source remote framework
-# code on the default path; only an explicitly supplied ref opts into that.
+# code on the default path; only an explicitly supplied ref opts into that, and
+# even then the ref must be exactly the framework commit pinned in this
+# repository's own .installer-support/manifest.json (source_revision). The
+# download lands in a mktemp file and is sha256-verified against the manifest
+# entry for component_loader.sh; it is sourced only on an exact match. Any
+# other ref, a checksum mismatch, or a missing manifest/pin is an error and
+# nothing is sourced (fail-closed).
+ISC_FUNCTIONS_PINNED_REF="33d7d1306ec15a46ac11523c540008efc132af08"
 if [ "$ISC_FRAMEWORK_ACTIVE" -eq 0 ] && [ -z "${ISC_FUNCTIONS_DIR:-}" ] \
    && [ -n "${ISC_FUNCTIONS_REF:-}" ]; then
-  __isc_ref="$ISC_FUNCTIONS_REF"
+  __isc_ref="${ISC_FUNCTIONS_REF}"
   __isc_url="https://raw.githubusercontent.com/mikaeltorni/linux_installation_scripts_functions/${__isc_ref}/component_loader.sh"
-  if need_cmd curl && __isc_body="$(curl -fsSL "$__isc_url" 2>/dev/null)" \
-     && [ -n "$__isc_body" ]; then
+  __isc_manifest="$SCRIPT_DIR/.installer-support/manifest.json"
+  __isc_tmp=""
+  if [ ! -f "$__isc_manifest" ]; then
+    msg "ERROR: ISC_FUNCTIONS_REF is set but $__isc_manifest is missing; refusing to fetch unverified framework code." >&2
+  elif [ "$__isc_ref" != "$ISC_FUNCTIONS_PINNED_REF" ]; then
+    msg "ERROR: ISC_FUNCTIONS_REF=${__isc_ref} is not the pinned framework commit ${ISC_FUNCTIONS_PINNED_REF}; refusing to fetch." >&2
+  elif ! __isc_manifest_pin="$(__isc_manifest_string "$__isc_manifest" source_revision)" \
+     || [ "$__isc_manifest_pin" != "$ISC_FUNCTIONS_PINNED_REF" ]; then
+    msg "ERROR: $__isc_manifest source_revision does not match the pinned commit ${ISC_FUNCTIONS_PINNED_REF}; refusing to fetch." >&2
+  elif ! __isc_expected="$(__isc_manifest_file_sha "$__isc_manifest" component_loader.sh)"; then
+    msg "ERROR: $__isc_manifest does not pin component_loader.sh; refusing to fetch unverified framework code." >&2
+  elif ! need_cmd curl; then
+    msg "ERROR: curl is required to fetch component_loader.sh at the pinned ref; refusing to source unverified framework code." >&2
+  elif ! __isc_tmp="$(mktemp)"; then
+    msg "ERROR: mktemp failed while staging component_loader.sh; refusing to fetch unverified framework code." >&2
+  elif ! curl -fsSL "$__isc_url" -o "$__isc_tmp" 2>/dev/null; then
+    msg "ERROR: downloading component_loader.sh at ref ${__isc_ref} failed; refusing to source unverified framework code." >&2
+  elif ! __isc_actual="$(__isc_sha256_of "$__isc_tmp")"; then
+    msg "ERROR: no sha256 tool available to verify component_loader.sh; refusing to source it." >&2
+  elif [ "$__isc_actual" != "$__isc_expected" ]; then
+    msg "ERROR: sha256 mismatch for downloaded component_loader.sh: expected ${__isc_expected}, got ${__isc_actual}; refusing to source it." >&2
+  else
+    # Verified byte-for-byte against this repository's own manifest pin.
     # shellcheck source=/dev/null
-    source <(printf '%s\n' "$__isc_body")
+    source "$__isc_tmp"
     if declare -F isc_activate_components >/dev/null 2>&1 \
        && isc_activate_components; then
       ISC_FRAMEWORK_ACTIVE=1
     fi
   fi
-  unset __isc_ref __isc_url __isc_body
+  if [ -n "$__isc_tmp" ]; then
+    rm -f -- "$__isc_tmp"
+  fi
+  unset __isc_ref __isc_url __isc_manifest __isc_tmp __isc_manifest_pin __isc_expected __isc_actual
 fi
 if [ "$ISC_FRAMEWORK_ACTIVE" -eq 0 ]; then
   # Warnings on stderr only — stdout is reserved for --list-components / --detect.

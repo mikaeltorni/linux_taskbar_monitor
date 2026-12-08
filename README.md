@@ -64,7 +64,12 @@ supports `--default` / `--all` / `--select` / `--list-components` / `--detect` /
 `--reconfigure` / `--uninstall`. Set `ISC_FUNCTIONS_DIR` to an explicit checkout
 to force the full framework, or to a missing path to force the fallback.
 Set `ISC_FUNCTIONS_REF` only when you explicitly want to download and run the
-shared framework from that Git ref.
+shared framework from that Git ref. The remote load fails closed: the ref must
+be exactly the framework commit pinned in `.installer-support/manifest.json`
+(`source_revision`), the download is staged in a temp file and sha256-verified
+against the manifest entry for `component_loader.sh`, and it is sourced only on
+an exact match — any other ref, a checksum mismatch, or a missing manifest is
+an error and nothing is sourced.
 
 > **Repository identity:** the GitHub repository, local checkout, installer
 > `ISC_REPO_NAME`, installation-config `repo` field, and master orchestrator
@@ -191,7 +196,7 @@ Environment overrides (used when no persisted file exists yet):
 | `RESOURCE_MONITOR_REFRESH_INTERVAL_MS` | 100–2000 (default 500; file wins if present) |
 | `RM_MONITOR_RUST_IMAGE` | Container image for builds (default `rust:1.99.1-bookworm`) |
 | `ISC_FUNCTIONS_DIR` | Explicit framework checkout (exclusive when set; missing path forces built-in fallback) |
-| `ISC_FUNCTIONS_REF` | Explicit Git ref that opts into downloading and running the shared framework when no local checkout exists |
+| `ISC_FUNCTIONS_REF` | Opts into downloading the shared framework when no local checkout exists; must equal the pinned commit in `.installer-support/manifest.json`, and the download is sha256-verified against that manifest before it is sourced (anything else is refused) |
 
 Persisted under `~/.config/taskbar-system-status-monitor/` once chosen in the
 installer menu (`refresh-interval-ms`, `panel-spacing-mode`).
