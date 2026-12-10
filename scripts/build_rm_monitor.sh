@@ -96,16 +96,21 @@ ensure_cargo_on_path() {
   command -v cargo >/dev/null 2>&1
 }
 
-# build_with_cargo — Compile the release binary with the local toolchain and
-# install it into dist/. Cargo skips work when fingerprints are current.
+# Build with Cargo and promote the resulting release executable.
+# Parameters: none; CARGO_TARGET_DIR overrides Cargo's default build directory.
+# Returns: the build or promotion command's status.
 build_with_cargo() {
+  printf 'parameters=none\n' >&2
   log "Building with local cargo…"
   (
     cd "$REPO_ROOT"
-    cargo build --release --locked --bin rm-monitor
+    local status=0
+    cargo build --release --locked --bin rm-monitor &&
+      mkdir -p "$DIST_DIR" &&
+      install -m 0755 "${CARGO_TARGET_DIR:-target}/release/rm-monitor" "$DIST_BIN" || status=$?
+    printf '%s\n' "$status" >&2
+    return "$status"
   )
-  mkdir -p "$DIST_DIR"
-  install -m 0755 "$TARGET_BIN" "$DIST_BIN"
 }
 
 # container_engine — Prefer docker, then podman.
