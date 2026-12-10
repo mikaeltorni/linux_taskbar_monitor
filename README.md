@@ -148,6 +148,7 @@ bash scripts/build_rm_monitor.sh
 - `install.sh` — downloads, patches, configures, and enables Resource Monitor.
 - `src/` — Rust sources for the `rm-monitor` CLI (see `rm-monitor --help`).
 - `scripts/build_rm_monitor.sh` — build into `dist/rm-monitor` (cargo or container).
+  Local Cargo builds honor `CARGO_TARGET_DIR` and copy the resulting executable into `dist/`.
 - `lib/` — Bash installer modules (extension install, patch wrappers, lifecycle,
   and `standalone_component_fallback.sh` when the shared framework is missing).
 - `installer/components.sh` — selectable component manifest for the shared menu.
