@@ -80,12 +80,17 @@ an error and nothing is sourced.
 
 ## What it installs
 
-It downloads Resource Monitor v27 and configures the panel for CPU, RAM,
-`/home` disk usage/activity, ethernet, and GPU status. The mandatory core also
-enables configurable 100–2000 ms refreshes (500 ms by default). Optional
-default-on components then patch GPU VRAM display, per-disk rows, gradient
-colors, ethernet icon hide, process popup, panel spacing, and low-resource
-flashing — unless you deselect them.
+It downloads Resource Monitor v27 (SHA-256-pinned zip) and configures the
+panel for CPU, RAM, `/home` disk usage/activity, ethernet, and GPU status. The
+mandatory core also enables configurable 100–2000 ms refreshes (500 ms by
+default). Optional default-on components then patch GPU VRAM display, per-disk
+rows, gradient colors, ethernet icon hide, process popup, panel spacing, and
+low-resource flashing — unless you deselect them.
+
+The extension is deployed to
+`~/.local/share/gnome-shell/extensions/Resource_Monitor@Ory0n/`, its schema is
+compiled and synced to `~/.local/share/glib-2.0/schemas`, and the UUID is
+appended to `org.gnome.shell enabled-extensions`.
 
 Resource Monitor is developed by [0ry0n](https://github.com/0ry0n/Resource_Monitor)
 under GPL-3.0. The installer downloads and patches that extension; the
@@ -202,7 +207,40 @@ Environment overrides (used when no persisted file exists yet):
 | `ISC_FUNCTIONS_REF` | Opts into downloading the shared framework when no local checkout exists; must equal the pinned commit in `.installer-support/manifest.json`, and the download is sha256-verified against that manifest before it is sourced (anything else is refused) |
 
 Persisted under `~/.config/taskbar-system-status-monitor/` once chosen in the
-installer menu (`refresh-interval-ms`, `panel-spacing-mode`).
+installer menu:
+
+| File | Contents |
+| --- | --- |
+| `refresh-interval-ms` | Panel refresh interval in milliseconds (100–2000, seed 500); converted to the `refreshtime` seconds value in the extension schema |
+| `panel-spacing-mode` | `stable` or `compact` |
+| `top-users-window-minutes` | Left-click top-users popup time window (1–1440, default 10) |
+| `window-rules-skipped-x11` | Marker written when the Wayland-only `window_rules` component is skipped on X11 |
+
+### GSettings keys written by the mandatory core
+
+All keys belong to the schema `org.gnome.shell.extensions.resource-monitor`
+inside the installed extension directory. The core writes:
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `extensionposition` | `'right'` | Panel side |
+| `displaymode` | `'primary'` | One primary indicator group |
+| `iconsstatus` | `true` | Show icons next to values |
+| `itemsposition` | `['eth', 'cpu', 'ram', 'stats', 'space', 'wlan', 'gpu']` | Indicator order (Wi-Fi column disabled below) |
+| `cpustatus` / `cpufrequencystatus` / `cpuloadaveragestatus` | `true` / `false` / `false` | CPU value shown; frequency and load-average hidden |
+| `ramstatus` / `ramunit` / `rammonitor` | `true` / `'numeric'` / `'used'` | RAM used shown numerically |
+| `swapstatus` | `false` | Swap hidden |
+| `diskspacestatus` / `diskstatsstatus` | `true` / `false` | `/home` free space shown; live IO % off (added by `rm_per_disk`) |
+| `netethstatus` / `netunit` / `netunitmeasure` / `netwlanstatus` / `netautohidestatus` | `true` / `'bits'` / `'m'` / `false` / `true` | Ethernet Mbps shown; Wi-Fi hidden; auto-hide on idle |
+| `gpustatus` / `gpumemoryunit` / `gpumemoryunitmeasure` / `gpumemorymonitor` / `gpudisplaydevicename` | `true` / `'numeric'` / `'auto'` / `'used'` / `false` | GPU shown when an NVIDIA device is detected |
+| `gpudeviceslist` | `rm-monitor report-cuda-devices` output | Detected NVIDIA GPU UUIDs (empty without a GPU) |
+| `refreshtime` | owned by the `rm_refresh_interval` component | Seconds, patched to sub-second capability; uninstall resets it to `2.0` |
+| `*width` keys | set by `apply_resource_monitor_width_gsettings` | Reserved label widths in `stable` spacing mode |
+
+The remaining upstream keys (colors, gradient, VRAM labels, popup window,
+flashing) are patched into the extension source by the optional `rm-*`
+components listed under `rm-monitor` subcommands above, not written as
+GSettings values.
 
 ### Panel spacing (stable vs compact)
 
