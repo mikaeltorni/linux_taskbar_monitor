@@ -135,6 +135,16 @@ the extension changes.
 
 ## Development Workflow
 
+`bash scripts/check.sh` runs the full local/CI gate in order and exits 1 at
+the first failure: (1) `cargo fmt --all -- --check`, (2) `cargo clippy
+--locked --all-targets -- -D warnings`, (3) `cargo test --locked`,
+(4) `bash -n` on every shell script, (5) `python3 -m pytest tests -q`,
+(6) `bash tests/test_lifecycle.sh` (component detect lifecycle regressions).
+The individual Python checks (`tests/check_argument_arity.py`,
+`check_standalone_public.py`, `check_export_stream.py`, `check_menu_cancel.py`,
+`check_vm_menu_preserves.py` with `MT_STACK_VM_TEST=1`) are covered by the
+pytest step.
+
 ```bash
 # Full local / CI gate (fmt, clippy, cargo test, bash -n, pytest, lifecycle)
 bash scripts/check.sh
@@ -202,7 +212,23 @@ Environment overrides (used when no persisted file exists yet):
 | `RESOURCE_MONITOR_EXTENSION_SHA256` | Zip checksum |
 | `RESOURCE_MONITOR_SPACING_MODE` | `stable` or `compact` (seed; file wins if present) |
 | `RESOURCE_MONITOR_REFRESH_INTERVAL_MS` | 100–2000 (default 500; file wins if present) |
+| `RESOURCE_MONITOR_SPACING_MODE` | `stable` or `compact` (already in the table above) |
+| `RESOURCE_MONITOR_EXT_DIR` | Installed extension directory override |
+| `U2TSSM` | Top-users popup window in minutes, 1–1440 (default 10) |
+| `U2TSSM_LIVE_MS` | Popup live-refresh interval, 100–60000 ms (default 1000) |
+| `U2TSSM_ROWS` | Popup row count (default 5; per-section `U2TSSM_ROWS_{CPU,RAM,DISK,NET,GPU,VRAM}`) |
 | `RM_MONITOR_RUST_IMAGE` | Container image for builds (default `rust:1.99.1-bookworm`) |
+| `CARGO_TARGET_DIR` | Cargo build directory override |
+
+### `rm-monitor` positional arguments and flags
+
+Beyond the subcommand table above: `patch-extension-metadata <ext-dir>
+<shell-version> [pin]`, `patch-process-popup <ext-dir> [--window-minutes N]`,
+`patch-flash <ext-dir> [--ram-free-percent N] [--disk-free-percent N]
+[--interval-ms N] [--dim-opacity N]`, `patch-stable-width <ext-dir> --mode
+stable|compact`, `configure-resource-monitor --schema-dir PATH
+[--disk-space-gb | --disk-space-perc-home-only | --gpu-memory-perc]`,
+`gsettings-strv append|remove <value>` with `CURRENT=…` in the environment.
 | `ISC_FUNCTIONS_DIR` | Explicit framework checkout (exclusive when set; missing path forces built-in fallback) |
 | `ISC_FUNCTIONS_REF` | Opts into downloading the shared framework when no local checkout exists; must equal the pinned commit in `.installer-support/manifest.json`, and the download is sha256-verified against that manifest before it is sourced (anything else is refused) |
 
