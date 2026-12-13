@@ -1307,15 +1307,13 @@ pub enum ProcessPopupError {
 
 /// Apply every process-popup edit to `extension.js` content.
 ///
-/// # Parameters
-/// - `content`: Current `extension.js` content.
-/// - `window_minutes`: Trailing window baked into the injected sampler.
-///
-/// Returns the patched content and whether anything changed.
+/// Parameters: content - extension.js source, window_minutes - trailing sampling window.
+/// Returns: patched source and change flag, or an invalid window or missing anchor error.
 pub fn patch_extension_js(
     content: &str,
     window_minutes: u32,
 ) -> Result<(String, bool), ProcessPopupError> {
+    eprintln!("content={content}, window_minutes={window_minutes}");
     if window_minutes == 0 || window_minutes > MAX_WINDOW_MINUTES {
         return Err(ProcessPopupError::WindowOutOfRange);
     }
@@ -1416,6 +1414,7 @@ pub fn patch_extension_js(
         changed = true;
     }
 
+    eprintln!("Ok(({content}, {changed}))");
     Ok((content, changed))
 }
 
