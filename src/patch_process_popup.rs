@@ -1406,11 +1406,19 @@ pub fn patch_extension_js(
         changed = true;
     }
 
-    if !content.contains(NEW_DESTROY_HEAD) {
-        if !content.contains(OLD_DESTROY_HEAD) {
+    // The low-resource patch inserts cleanup directly after the destroyed flag.
+    let flag = "this._destroyed = true;";
+    let with_flash = "this._destroyed = true;\n      this._flashStop();";
+    let old_flash = OLD_DESTROY_HEAD.replace(flag, with_flash);
+    let new_flash = NEW_DESTROY_HEAD.replace(flag, with_flash);
+    if !content.contains(NEW_DESTROY_HEAD) && !content.contains(&new_flash) {
+        if content.contains(OLD_DESTROY_HEAD) {
+            content = content.replacen(OLD_DESTROY_HEAD, NEW_DESTROY_HEAD, 1);
+        } else if content.contains(&old_flash) {
+            content = content.replacen(&old_flash, &new_flash, 1);
+        } else {
             return Err(ProcessPopupError::MissingDestroyHook);
         }
-        content = content.replacen(OLD_DESTROY_HEAD, NEW_DESTROY_HEAD, 1);
         changed = true;
     }
 
