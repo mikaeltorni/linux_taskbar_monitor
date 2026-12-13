@@ -485,6 +485,10 @@ Pass comma-separated IDs from `--list-components`, for example
 installs the mandatory Resource Monitor core before applying the selected
 components.
 
+You can repeat `bash install.sh --select rm_process_popup,rm_low_resource_flash`
+without duplicating either cleanup hook. On a disposable GNOME guest,
+`bash tests/check_vm_popup_repeat.sh` verifies both hooks after two runs.
+
 ### What does `--reconfigure` do?
 
 It idempotently reapplies configuration for the selected component IDs without
