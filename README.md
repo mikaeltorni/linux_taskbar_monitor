@@ -48,8 +48,10 @@ in a GNOME desktop session.
 
 ## Supported platforms
 
-**Tested on:** Ubuntu 24.04 LTS with GNOME Shell 46 (the version shipped by that
-release).
+**Tested on:** Ubuntu 24.04.5 LTS (x86_64) with GNOME Shell 46 on X11 — the
+workstation VM used for verification (GNOME 46 is the version Ubuntu 24.04 ships).
+Building the `rm-monitor` helper needs cargo/rustc 1.75+; the tracked Rust
+dependencies support Ubuntu 24.04's packaged cargo/rustc 1.75.
 
 **Not guaranteed elsewhere.** Other Ubuntu versions, other distributions, or
 other GNOME Shell major versions may work if they can run Resource Monitor v27
