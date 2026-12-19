@@ -2,9 +2,12 @@
 # Verify missing local framework paths select the standalone component path
 # without fetching executable framework code unless a ref is opted into, and
 # that an opted-in remote load fails closed: only the framework commit pinned
-# in .installer-support/manifest.json (source_revision) may be fetched, the
-# download is staged in a mktemp file, sha256-verified against the manifest
-# entry for component_loader.sh, and sourced only on an exact match.
+# inside the vendored .installer-support files (ISC_FUNCTIONS_PINNED_REF,
+# searched across ALL support files since the refactored owner splits the entry
+# files into sibling modules; the manifest source_revision is the export
+# content digest, not the commit) may be fetched, the download is staged in a
+# mktemp file, sha256-verified against the manifest entry for
+# component_loader.sh, and sourced only on an exact match.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,12 +26,16 @@ cp "$repo_root/.installer-support/manifest.json" \
   "$scratch/isolated-repo/.installer-support/manifest.json"
 test_install="$scratch/isolated-repo/install.sh"
 
-# The only ref allowed to trigger a remote framework load.
-pin="$(python3 - "$repo_root/.installer-support/manifest.json" <<'PY'
-import json, sys
-print(json.load(open(sys.argv[1]))['source_revision'])
-PY
-)"
+# The only ref allowed to trigger a remote framework load: the single full
+# commit SHA pinned as ISC_FUNCTIONS_PINNED_REF across all .installer-support
+# files (the pin lives in the entry file and its sibling modules, so search
+# every support file and require exactly one distinct 40-hex value).
+pins="$(grep -rhoE 'ISC_FUNCTIONS_PINNED_REF="?\$\{?ISC_FUNCTIONS_PINNED_REF:-)?([0-9a-f]{40})' \
+  "$repo_root/.installer-support" | grep -oE '[0-9a-f]{40}' | sort -u)"
+pin_count="$(printf '%s\n' "$pins" | grep -c .)"
+[[ "$pin_count" == "1" ]] || { printf 'FAIL: expected exactly one pinned commit SHA across .installer-support, found %s\n' "$pin_count" >&2; exit 1; }
+pin="$pins"
+[[ "$pin" =~ ^[0-9a-f]{40}$ ]] || { printf 'FAIL: pinned ref %s is not a full commit SHA\n' "$pin" >&2; exit 1; }
 
 # curl test double: records every call; behavior selected by CURL_MODE:
 #   fail   - exit 1 without a body
@@ -61,7 +68,17 @@ case "${CURL_MODE:-fail}" in
         *) url="$1"; shift ;;
       esac
     done
-    cat "$REAL_SUPPORT/${url##*/}" >"$out"
+    name="${url##*/}"
+    if [[ "$name" == "manifest.json" ]]; then
+      # The manifest published at the pinned commit records that commit as its
+      # source_revision; the vendored export instead records the sha256 export
+      # content digest, so serve the vendored files map with the ref as the
+      # revision, exactly as the remote at the pinned ref would.
+      sed "s/\"source_revision\": \".*\"/\"source_revision\": \"${PIN_REF:?}\"/" \
+        "$REAL_SUPPORT/$name" >"$out"
+    else
+      cat "$REAL_SUPPORT/$name" >"$out"
+    fi
     exit 0
     ;;
 esac
@@ -85,6 +102,7 @@ run_install() {
     CURL_MODE="$2" \
     FRAMEWORK_CURL_MARKER="$scratch/curl-called" \
     PWNED_MARKER="$scratch/pwned-marker" \
+    PIN_REF="$pin" \
     REAL_SUPPORT="$repo_root/.installer-support" \
     XDG_CACHE_HOME="$scratch/cache" \
     bash "$test_install" --list-components 2>"$scratch/fallback-stderr"
