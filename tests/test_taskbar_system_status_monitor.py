@@ -208,7 +208,11 @@ def test_install_runs_core_before_component_selection():
 
 
 def test_core_reserves_tight_stable_per_value_widths():
-    """Value labels get snug fixed widths in stable mode so the taskbar does not shift."""
+    """Value labels get snug fixed widths in stable mode so the taskbar does not shift.
+    Parameters: none
+    Returns: None
+    """
+    print("parameters=none")
     core = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
 
     # The default (stable) spacing reserves a tight width per value: sized to the
@@ -244,9 +248,9 @@ def test_core_reserves_tight_stable_per_value_widths():
     assert "apply_resource_monitor_width_gsettings" in core
     assert 'apply_resource_monitor_width_gsettings "$ext_dir" "$(resource_monitor_spacing_mode)"' in core
 
-    # The primary network column is placed first (leftmost), so its rarer wider
-    # readings grow toward the screen center instead of shifting the clock.
-    assert "itemsposition \"[\'eth\', \'cpu\', \'ram\', \'stats\', \'space\', \'wlan\', \'gpu\']\"" in core
+    # Network traffic occupies the rightmost slot.
+    order = "['cpu', 'ram', 'stats', 'space', 'wlan', 'gpu', 'eth']"
+    assert f'itemsposition "{order}"' in core
 
     # The reservations live in the mandatory core, not a deselectable component.
     components = (ROOT_DIR / "installer" / "components.sh").read_text(encoding="utf-8")
@@ -258,6 +262,7 @@ def test_core_reserves_tight_stable_per_value_widths():
         "diskspacewidth",
     ):
         assert key not in components, f"{key} must not be a component toggle"
+    print(None)
 
 
 def test_core_keeps_only_the_primary_network_column():

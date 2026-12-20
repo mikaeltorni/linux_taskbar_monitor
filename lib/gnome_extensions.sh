@@ -409,6 +409,7 @@ _rm_core_download_zip() {
 # _rm_core_stage_extension TMPDIR STAGING SHELL_VERSION - Extract the zip and apply the staged refresh patch + metadata pin.
 # Parameters: $1 - tmpdir holding the zip; $2 - staging dir; $3 - resolved Shell version. Returns: 0 on success, otherwise 1.
 _rm_core_stage_extension() {
+  printf "%s\n" "tmpdir=$1 staging=$2 shell_version=$3" >&2
   local tmpdir="$1" staging="$2" shell_version="$3"
   # Stage extract + refresh patch + metadata pin BEFORE touching the live tree
   # so a patch/pin failure leaves the previously working extension intact.
@@ -422,16 +423,21 @@ _rm_core_stage_extension() {
   # The live refreshtime value is owned by the rm_refresh_interval component
   # (apply_resource_monitor_refresh_interval), not by core.
   rm_monitor patch-refresh "$staging"
+  bash "$SCRIPT_DIR/lib/patch_cpu_heat.sh" "$staging" || exit 1
 
   # Pin the version high (9999) so GNOME never auto-updates the EGO-sourced
   # extension over the local patches on shell reload, which previously
   # reverted the gradient colors back to upstream's threshold coloring.
   patch_extension_metadata "$staging" metadata.json "$shell_version" 9999
+  local status=$?
+  printf 'status=%s\n' "$status" >&2
+  return "$status"
 }
 
 # _rm_core_apply_gsettings EXT_DIR - Apply the core Resource Monitor GSettings to the installed extension.
 # Parameters: $1 - installed extension dir. Returns: the status of the last apply helper call.
 _rm_core_apply_gsettings() {
+  printf "%s\n" "ext_dir=$1" >&2
   local ext_dir="$1"
   # refreshtime value is owned by the rm_refresh_interval component
   # (apply_resource_monitor_refresh_interval). Core only patches capability via
@@ -439,7 +445,7 @@ _rm_core_apply_gsettings() {
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor extensionposition "'right'"
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor displaymode "'primary'"
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor iconsstatus true
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor itemsposition "['eth', 'cpu', 'ram', 'stats', 'space', 'wlan', 'gpu']"
+  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor itemsposition "['cpu', 'ram', 'stats', 'space', 'wlan', 'gpu', 'eth']"
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor cpustatus true
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor cpufrequencystatus false
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor cpuloadaveragestatus false
@@ -478,6 +484,9 @@ _rm_core_apply_gsettings() {
   # rm_panel_spacing component via rm-monitor patch-stable-width; the spacing
   # mode is passed straight through to it when that component runs.
   apply_resource_monitor_width_gsettings "$ext_dir" "$(resource_monitor_spacing_mode)"
+  local status=$?
+  printf 'status=%s\n' "$status" >&2
+  return "$status"
 }
 
 # _rm_core_apply_gpu_devices EXT_DIR - Probe NVIDIA devices and set gpudeviceslist, clearing it on probe failure.
