@@ -10,7 +10,7 @@ Linux Taskbar Monitor is an Ubuntu GNOME system monitor installer that adds CPU,
 
 The installer patches **Resource Monitor** for Ubuntu 24.04 and GNOME Shell 46.
 Its compact panel shows CPU and RAM usage, `/home` free space and disk activity,
-Ethernet throughput, and GPU/VRAM.
+GPU/VRAM, and Ethernet throughput.
 
 <img width="805" height="50" alt="GNOME top panel displaying compact Resource Monitor system metrics" src="https://github.com/user-attachments/assets/980a757e-333b-420c-9379-ab38b7c7d082" />
 
@@ -152,6 +152,9 @@ pytest step.
 # Full local / CI gate (fmt, clippy, cargo test, bash -n, pytest, lifecycle)
 bash scripts/check.sh
 
+# Test the installed warning logic with simulated readings (requires gjs)
+bash tests/test_cpu_heat.sh
+
 # Build the helper CLI when iterating on patchers
 bash scripts/build_rm_monitor.sh
 
@@ -255,7 +258,7 @@ inside the installed extension directory. The core writes:
 | `extensionposition` | `'right'` | Panel side |
 | `displaymode` | `'primary'` | One primary indicator group |
 | `iconsstatus` | `true` | Show icons next to values |
-| `itemsposition` | `['eth', 'cpu', 'ram', 'stats', 'space', 'wlan', 'gpu']` | Indicator order (Wi-Fi column disabled below) |
+| `itemsposition` | `['cpu', 'ram', 'stats', 'space', 'wlan', 'gpu', 'eth']` | Indicator order (Wi-Fi column disabled below) |
 | `cpustatus` / `cpufrequencystatus` / `cpuloadaveragestatus` | `true` / `false` / `false` | CPU value shown; frequency and load-average hidden |
 | `ramstatus` / `ramunit` / `rammonitor` | `true` / `'numeric'` / `'used'` | RAM used shown numerically |
 | `swapstatus` | `false` | Swap hidden |
@@ -285,12 +288,37 @@ The five upstream `*width` GSettings keys are applied by the mandatory core
 VRAM split reservations that have no upstream GSetting are applied by
 `rm-monitor patch-stable-width` when `rm_panel_spacing` is selected.
 
-Ethernet is placed first (leftmost) and remains the single visible network
+Ethernet is placed last (rightmost) and remains the single visible network
 column; Wi-Fi is disabled to avoid duplicating the connection reading. The
 ethernet icon is hidden while Mbps values stay visible. Disk free space shows
 as colored GB with a secondary activity %. Its gradient uses the filesystem's
 current capacity: 0 GB free is red, half free is yellow, and fully free is
 green.
+
+### CPU temperature warning
+
+The core installer adds a temperature just before CPU usage when the CPU
+reaches five degrees below its maximum junction temperature (Tjmax).
+For example, the [Ryzen 7 7800X3D](https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7800x3d.html)
+has an 89°C limit, so the panel can show `84° 62%`. The warning stays visible
+above the limit and disappears below the threshold. Only the displayed
+temperature is rounded. Leave the separate upstream temperature display off
+to avoid a second reading.
+
+Intel systems use the [Linux coretemp driver](https://docs.kernel.org/hwmon/coretemp.html)
+and the `tempN_crit` limit for Package id 0. For AMD, the installer uses
+`k10temp` Tctl and the following desktop Ryzen models.
+
+| Tjmax | Ryzen models |
+| --- | --- |
+| 89°C | 7800X3D, 7900X3D, 7950X3D |
+| 90°C | 5600, 5700X, 5700X3D, 5800X, 5800X3D, 5900X, 5950X |
+| 95°C | 3600, 5600X, 7600, 7600X, 7700, 7700X, 7900X, 7950X, 9600X, 9700X, 9800X3D, 9900X, 9950X, 9950X3D |
+
+An unavailable sensor or unknown limit leaves the warning hidden. No extra
+sensor package or configuration is required. The core runs
+`bash lib/patch_cpu_heat.sh EXT_DIR` on the extracted Resource Monitor tree
+before publishing it.
 
 ### Low-resource flashing
 
