@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::disks::{detect_disk_devices, detect_disk_devices_home_only};
 use crate::logging;
 use crate::report_cuda::get_gpu_devices;
-use crate::settings::{apply_settings, build_gsettings_args, DisplayMode};
+use crate::settings::{apply_settings, build_gsettings_args, Device, DisplayMode};
 
 /// Resource Monitor GSettings schema ID.
 const SCHEMA: &str = "org.gnome.shell.extensions.resource-monitor";
@@ -89,23 +89,22 @@ fn auto_detect_schema_dir() -> Option<PathBuf> {
     None
 }
 
-/// CLI entry point: configure the requested Resource Monitor display mode.
+/// Reject mutually exclusive or empty option combinations before any work.
 ///
-/// # Parameters
-/// - `gpu_memory_perc`: Show GPU memory as a percentage instead of numeric GB.
-/// - `disk_space_gb`: Show disk space in numeric GB (the patch adds live IO %).
-/// - `disk_space_perc`: Hidden legacy alias for `disk_space_gb`.
-/// - `disk_space_perc_home_only`: Show only `/home` usage percentage.
-/// - `schema_dir`: Explicit schema directory; auto-detected when `None`.
+/// # Arguments
+/// - `gpu_memory_perc`: whether GPU memory percentage display was requested.
+/// - `disk_space_gb`: whether numeric-GB disk space was requested.
+/// - `disk_space_perc`: legacy alias of `disk_space_gb`.
+/// - `disk_space_perc_home_only`: whether home-only usage percentage was requested.
 ///
-/// Returns `0` when every `gsettings set` succeeded, otherwise `1`.
-pub fn run(
+/// # Returns
+/// `Ok(())` when the combination is valid; `Err(1)` after logging the reason.
+fn validate_request(
     gpu_memory_perc: bool,
     disk_space_gb: bool,
     disk_space_perc: bool,
     disk_space_perc_home_only: bool,
-    schema_dir: Option<PathBuf>,
-) -> i32 {
+) -> Result<(), i32> {
     if (disk_space_gb || disk_space_perc) && disk_space_perc_home_only {
         logging::error(
             "--disk-space-gb/--disk-space-perc and --disk-space-perc-home-only are mutually exclusive.",
@@ -113,21 +112,31 @@ pub fn run(
         eprintln!(
             "--disk-space-gb/--disk-space-perc and --disk-space-perc-home-only are mutually exclusive."
         );
-        return 1;
+        return Err(1);
     }
 
     let configure_disk_space = disk_space_gb || disk_space_perc || disk_space_perc_home_only;
     if !gpu_memory_perc && !configure_disk_space {
         logging::error("No options specified. Use --gpu-memory-perc and/or --disk-space-gb.");
         eprintln!("No options specified. Use --gpu-memory-perc and/or --disk-space-gb.");
-        return 1;
+        return Err(1);
     }
+    Ok(())
+}
 
-    let ext_dir = match schema_dir.or_else(auto_detect_schema_dir) {
-        Some(dir) => dir,
-        None => return 1,
-    };
-
+/// Resolve the disk device list for the requested disk display mode.
+///
+/// # Arguments
+/// - `disk_space_perc_home_only`: detect only the home filesystem.
+/// - `configure_disk_space`: whether any disk-space display mode was requested.
+///
+/// # Returns
+/// `Some(devices)` when a disk mode is active (warning logged when the list is
+/// empty so `diskdeviceslist` is left unchanged), `None` when no disk mode is active.
+fn resolve_disk_devices(
+    disk_space_perc_home_only: bool,
+    configure_disk_space: bool,
+) -> Option<Vec<Device>> {
     let disk_devices = if disk_space_perc_home_only {
         Some(detect_disk_devices_home_only())
     } else if configure_disk_space {
@@ -147,18 +156,98 @@ pub fn run(
             _ => {}
         }
     }
+    disk_devices
+}
 
-    let gpu_devices = if gpu_memory_perc {
-        match get_gpu_devices() {
-            Ok(devices) => Some(devices),
-            Err(err) => {
-                logging::error(format!("Could not query GPU devices: {err}"));
-                eprintln!("Could not query GPU devices: {err}");
-                return 1;
-            }
+/// Query GPU devices when the GPU memory percentage display is requested.
+///
+/// # Arguments
+/// - `gpu_memory_perc`: whether GPU devices are needed for the command list.
+///
+/// # Returns
+/// `Ok(Some(devices))` when requested and the query succeeded, `Ok(None)` when not
+/// requested, `Err(1)` after logging when the query failed.
+fn resolve_gpu_devices(gpu_memory_perc: bool) -> Result<Option<Vec<Device>>, i32> {
+    if !gpu_memory_perc {
+        return Ok(None);
+    }
+    match get_gpu_devices() {
+        Ok(devices) => Ok(Some(devices)),
+        Err(err) => {
+            logging::error(format!("Could not query GPU devices: {err}"));
+            eprintln!("Could not query GPU devices: {err}");
+            Err(1)
         }
+    }
+}
+
+/// Apply every gsettings command in order, logging each invocation.
+///
+/// # Arguments
+/// - `commands`: the gsettings argument vectors to apply.
+///
+/// # Returns
+/// `0` when the list is empty or every command succeeded, `1` when one or more failed.
+fn apply_all_commands(commands: &[Vec<String>]) -> i32 {
+    if commands.is_empty() {
+        logging::info("No settings to apply.");
+        return 0;
+    }
+
+    let mut success = true;
+    for args in commands {
+        logging::info(format!("Running: {}", args.join(" ")));
+        if !apply_settings(args) {
+            success = false;
+        }
+    }
+
+    if success {
+        logging::info("configure-resource-monitor applied all settings");
+        0
     } else {
-        None
+        logging::error("configure-resource-monitor failed to apply one or more settings");
+        eprintln!("configure-resource-monitor failed to apply one or more settings");
+        1
+    }
+}
+
+/// CLI entry point: configure the requested Resource Monitor display mode.
+///
+/// # Parameters
+/// - `gpu_memory_perc`: Show GPU memory as a percentage instead of numeric GB.
+/// - `disk_space_gb`: Show disk space in numeric GB (the patch adds live IO %).
+/// - `disk_space_perc`: Hidden legacy alias for `disk_space_gb`.
+/// - `disk_space_perc_home_only`: Show only `/home` usage percentage.
+/// - `schema_dir`: Explicit schema directory; auto-detected when `None`.
+///
+/// Returns `0` when every `gsettings set` succeeded, otherwise `1`.
+pub fn run(
+    gpu_memory_perc: bool,
+    disk_space_gb: bool,
+    disk_space_perc: bool,
+    disk_space_perc_home_only: bool,
+    schema_dir: Option<PathBuf>,
+) -> i32 {
+    let configure_disk_space = disk_space_gb || disk_space_perc || disk_space_perc_home_only;
+    if let Err(code) = validate_request(
+        gpu_memory_perc,
+        disk_space_gb,
+        disk_space_perc,
+        disk_space_perc_home_only,
+    ) {
+        return code;
+    }
+
+    let ext_dir = match schema_dir.or_else(auto_detect_schema_dir) {
+        Some(dir) => dir,
+        None => return 1,
+    };
+
+    let disk_devices = resolve_disk_devices(disk_space_perc_home_only, configure_disk_space);
+    let gpu_devices = match resolve_gpu_devices(gpu_memory_perc) {
+        Ok(devices) => devices,
+        Err(code) => return code,
     };
 
     let mode = DisplayMode {
@@ -176,27 +265,7 @@ pub fn run(
         disk_devices.as_deref(),
     );
 
-    if commands.is_empty() {
-        logging::info("No settings to apply.");
-        return 0;
-    }
-
-    let mut success = true;
-    for args in &commands {
-        logging::info(format!("Running: {}", args.join(" ")));
-        if !apply_settings(args) {
-            success = false;
-        }
-    }
-
-    if success {
-        logging::info("configure-resource-monitor applied all settings");
-        0
-    } else {
-        logging::error("configure-resource-monitor failed to apply one or more settings");
-        eprintln!("configure-resource-monitor failed to apply one or more settings");
-        1
-    }
+    apply_all_commands(&commands)
 }
 
 #[cfg(test)]

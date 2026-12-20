@@ -69,11 +69,12 @@ supports `--default` / `--all` / `--select` / `--list-components` / `--detect` /
 to force the full framework, or to a missing path to force the fallback.
 Set `ISC_FUNCTIONS_REF` only when you explicitly want to download and run the
 shared framework from that Git ref. The remote load fails closed: the ref must
-be exactly the framework commit pinned in `.installer-support/manifest.json`
-(`source_revision`), the download is staged in a temp file and sha256-verified
-against the manifest entry for `component_loader.sh`, and it is sourced only on
-an exact match — any other ref, a checksum mismatch, or a missing manifest is
-an error and nothing is sourced.
+be exactly the framework commit pinned in the vendored `.installer-support`
+files (`ISC_FUNCTIONS_PINNED_REF`; the manifest's `source_revision` records the
+export content digest instead), the download is staged in a temp file and
+sha256-verified against the manifest entry for `component_loader.sh`, and it is
+sourced only on an exact match — any other ref, a checksum mismatch, or a
+missing manifest is an error and nothing is sourced.
 
 > **Repository identity:** the GitHub repository, local checkout, installer
 > `ISC_REPO_NAME`, installation-config `repo` field, and master orchestrator

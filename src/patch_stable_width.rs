@@ -198,28 +198,27 @@ fn replace_or(
     Ok(content.replacen(from, to, 1))
 }
 
-/// Apply (or revert) both stable-width reservations in `containers.js` content.
+/// Apply (or revert) the disk-space secondary activity width reservation.
 ///
-/// # Parameters
-/// - `content`: Current `containers.js` content.
-/// - `compact`: When true, release the reservations instead of applying them.
+/// # Arguments
+/// - `content`: current `containers.js` content, mutated in place.
+/// - `compact`: when true, release the reservation instead of applying it.
 ///
-/// Returns the patched content and whether anything changed.
-pub fn patch_containers(content: &str, compact: bool) -> Result<(String, bool), StableWidthError> {
-    let mut content = content.to_string();
+/// # Returns
+/// `Ok(changed)` — whether the content was modified; `Err` on a missing snippet.
+fn apply_disk_width(content: &mut String, compact: bool) -> Result<bool, StableWidthError> {
     let mut changed = false;
-
     // ── 1. Disk-space secondary activity % width ────────────────────────────
     if compact {
         if content.contains(DISK_MARKER) {
-            content = replace_or(
-                &content,
+            *content = replace_or(
+                content,
                 DISK_PATCHED_ADD,
                 DISK_UPSTREAM_ADD,
                 StableWidthError::MissingDiskCompactAdd,
             )?;
-            content = replace_or(
-                &content,
+            *content = replace_or(
+                content,
                 DISK_PATCHED_INIT,
                 DISK_UPSTREAM_INIT,
                 StableWidthError::MissingDiskCompactInit,
@@ -243,14 +242,14 @@ pub fn patch_containers(content: &str, compact: bool) -> Result<(String, bool), 
         // When rm_per_disk was not selected, skip this reservation and still
         // apply the GPU VRAM width split below.
         if content.contains(DISK_UPSTREAM_ADD) {
-            content = replace_or(
-                &content,
+            *content = replace_or(
+                content,
                 DISK_UPSTREAM_ADD,
                 DISK_PATCHED_ADD,
                 StableWidthError::MissingDiskAdd,
             )?;
-            content = replace_or(
-                &content,
+            *content = replace_or(
+                content,
                 DISK_UPSTREAM_INIT,
                 DISK_PATCHED_INIT,
                 StableWidthError::MissingDiskInit,
@@ -268,17 +267,30 @@ pub fn patch_containers(content: &str, compact: bool) -> Result<(String, bool), 
         }
     }
 
+    Ok(changed)
+}
+
+/// Apply (or revert) the GPU usage / VRAM reserved-width split.
+///
+/// # Arguments
+/// - `content`: current `containers.js` content, mutated in place.
+/// - `compact`: when true, release the VRAM reservation instead of applying it.
+///
+/// # Returns
+/// `Ok(changed)` — whether the content was modified; `Err` on a missing snippet.
+fn apply_gpu_width(content: &mut String, compact: bool) -> Result<bool, StableWidthError> {
+    let mut changed = false;
     // ── 2. GPU VRAM width split from GPU usage ──────────────────────────────
     if compact {
         if content.contains(GPU_MARKER) {
-            content = replace_or(
-                &content,
+            *content = replace_or(
+                content,
                 GPU_PATCHED_SET,
                 GPU_UPSTREAM_SET,
                 StableWidthError::MissingGpuCompactSet,
             )?;
-            content = replace_or(
-                &content,
+            *content = replace_or(
+                content,
                 GPU_PATCHED_INIT,
                 GPU_UPSTREAM_INIT,
                 StableWidthError::MissingGpuCompactInit,
@@ -297,14 +309,14 @@ pub fn patch_containers(content: &str, compact: bool) -> Result<(String, bool), 
     } else {
         // The class header makes the init snippet unique: the same field list
         // appears in cleanup_elements without the class declaration prefix.
-        content = replace_or(
-            &content,
+        *content = replace_or(
+            content,
             GPU_UPSTREAM_INIT,
             GPU_PATCHED_INIT,
             StableWidthError::MissingGpuInit,
         )?;
-        content = replace_or(
-            &content,
+        *content = replace_or(
+            content,
             GPU_UPSTREAM_SET,
             GPU_PATCHED_SET,
             StableWidthError::MissingGpuSet,
@@ -314,13 +326,26 @@ pub fn patch_containers(content: &str, compact: bool) -> Result<(String, bool), 
         println!("Split GPU usage / VRAM reserved widths (stable-width patch)");
     }
 
+    Ok(changed)
+}
+
+/// Add or remove the file-level compact/stable marker line.
+///
+/// # Arguments
+/// - `content`: current `containers.js` content, mutated in place.
+/// - `compact`: when true, ensure the compact marker is present.
+///
+/// # Returns
+/// whether the content was modified.
+fn apply_mode_marker(content: &mut String, compact: bool) -> bool {
+    let mut changed = false;
     // ── 3. File-level compact/stable marker ─────────────────────────────────
     // Independent of whether either per-widget reservation above actually
     // applied, so `compact` vs `stable` stays detectable (and idempotent) even
     // when the disk reservation is skipped or the GPU markup is absent.
     if compact {
         if !content.contains(COMPACT_MARKER) {
-            content = format!("{COMPACT_MARKER}\n{content}");
+            *content = format!("{COMPACT_MARKER}\n{content}");
             changed = true;
             logging::info("Added compact-mode marker (stable-width patch)");
             println!("Added compact-mode marker (stable-width patch)");
@@ -332,7 +357,7 @@ pub fn patch_containers(content: &str, compact: bool) -> Result<(String, bool), 
             .collect::<Vec<_>>()
             .join("\n");
         // `lines()` drops a trailing newline; restore it when the source had one.
-        content = if content.ends_with('\n') {
+        *content = if content.ends_with('\n') {
             format!("{without_marker}\n")
         } else {
             without_marker
@@ -341,6 +366,24 @@ pub fn patch_containers(content: &str, compact: bool) -> Result<(String, bool), 
         logging::info("Removed compact-mode marker (stable-width patch)");
         println!("Removed compact-mode marker (stable-width patch)");
     }
+
+    changed
+}
+
+/// Apply (or revert) both stable-width reservations in `containers.js` content.
+///
+/// # Parameters
+/// - `content`: Current `containers.js` content.
+/// - `compact`: When true, release the reservations instead of applying them.
+///
+/// Returns the patched content and whether anything changed.
+pub fn patch_containers(content: &str, compact: bool) -> Result<(String, bool), StableWidthError> {
+    let mut content = content.to_string();
+    let mut changed = false;
+
+    changed |= apply_disk_width(&mut content, compact)?;
+    changed |= apply_gpu_width(&mut content, compact)?;
+    changed |= apply_mode_marker(&mut content, compact);
 
     Ok((content, changed))
 }

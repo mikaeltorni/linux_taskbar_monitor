@@ -105,6 +105,21 @@ fn flash_methods(
     interval_ms: u32,
     dim_opacity: u32,
 ) -> String {
+    let head = flash_state_methods(ram_free_percent, disk_free_percent);
+    let disk_note = flash_disk_note_method(disk_free_percent);
+    let timer = flash_timer_methods(interval_ms, dim_opacity);
+    format!("{head}{disk_note}{timer}{NOTIFY_ANCHOR}")
+}
+
+/// Build the support-marker header plus the `_flashEnsureState`/`_flashSet` methods.
+///
+/// # Arguments
+/// - `ram_free_percent`: free-RAM percent that arms the RAM flash.
+/// - `disk_free_percent`: free-space percent named in the block comment.
+///
+/// # Returns
+/// the JavaScript text up to (excluding) `_flashNoteDiskFree`.
+fn flash_state_methods(ram_free_percent: u32, disk_free_percent: u32) -> String {
     format!(
         r#"{SUPPORT_MARKER}
     // Slowly blink a panel indicator while its resource runs low: the RAM
@@ -132,8 +147,20 @@ fn flash_methods(
       }}
       this._flashSyncTimer();
     }}
+"#
+    )
+}
 
-    _flashNoteDiskFree(filesystem, availableBytes, totalBytes) {{
+/// Build the `_flashNoteDiskFree` method that maps a filesystem's free space to its flash actors.
+///
+/// # Arguments
+/// - `disk_free_percent`: free-space percent below which the disk readout flashes.
+///
+/// # Returns
+/// the JavaScript text of the `_flashNoteDiskFree` method.
+fn flash_disk_note_method(disk_free_percent: u32) -> String {
+    format!(
+        r#"    _flashNoteDiskFree(filesystem, availableBytes, totalBytes) {{
       this._flashEnsureState();
       const low =
         Number.isFinite(availableBytes) &&
@@ -152,8 +179,21 @@ fn flash_methods(
       this._flashSet("diskSpace:" + filesystem, low, value || box);
       this._flashSet("diskSpaceUnit:" + filesystem, low && !!unit, unit);
     }}
+"#
+    )
+}
 
-    _flashSyncTimer() {{
+/// Build the timer lifecycle methods (`_flashSyncTimer` through `_flashStop`).
+///
+/// # Arguments
+/// - `interval_ms`: blink half-period in milliseconds.
+/// - `dim_opacity`: opacity (0-255) of a flashing indicator during its dim phase.
+///
+/// # Returns
+/// the JavaScript text of the timer methods, ending before [`NOTIFY_ANCHOR`].
+fn flash_timer_methods(interval_ms: u32, dim_opacity: u32) -> String {
+    format!(
+        r#"    _flashSyncTimer() {{
       const shouldRun = this._flashActors && this._flashActors.size > 0;
       if (shouldRun && !this._flashTimeoutId) {{
         this._flashDim = false;
@@ -199,8 +239,7 @@ fn flash_methods(
       this._flashActors = new Map();
       this._flashLowDisks = new Set();
     }}
-
-{NOTIFY_ANCHOR}"#
+"#
     )
 }
 

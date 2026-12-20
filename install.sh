@@ -285,11 +285,13 @@ __isc_sha256_of() {
 # An explicit directory is exclusive. Never fetch and source remote framework
 # code on the default path; only an explicitly supplied ref opts into that, and
 # even then the ref must be exactly the framework commit pinned in this
-# repository's own .installer-support/manifest.json (source_revision). The
-# download lands in a mktemp file and is sha256-verified against the manifest
-# entry for component_loader.sh; it is sourced only on an exact match. Any
-# other ref, a checksum mismatch, or a missing manifest/pin is an error and
-# nothing is sourced (fail-closed).
+# repository's own vendored support files (ISC_FUNCTIONS_PINNED_REF inside
+# .installer-support). The manifest's source_revision is the export content
+# digest (sha256:<64 hex>), not the commit, so it is checked for that exact
+# shape instead of equality with the ref. The download lands in a mktemp file
+# and is sha256-verified against the manifest entry for component_loader.sh; it
+# is sourced only on an exact match. Any other ref, a checksum mismatch, or a
+# missing manifest/pin is an error and nothing is sourced (fail-closed).
 ISC_FUNCTIONS_PINNED_REF="33d7d1306ec15a46ac11523c540008efc132af08"
 if [ "$ISC_FRAMEWORK_ACTIVE" -eq 0 ] && [ -z "${ISC_FUNCTIONS_DIR:-}" ] \
    && [ -n "${ISC_FUNCTIONS_REF:-}" ]; then
@@ -302,8 +304,8 @@ if [ "$ISC_FRAMEWORK_ACTIVE" -eq 0 ] && [ -z "${ISC_FUNCTIONS_DIR:-}" ] \
   elif [ "$__isc_ref" != "$ISC_FUNCTIONS_PINNED_REF" ]; then
     msg "ERROR: ISC_FUNCTIONS_REF=${__isc_ref} is not the pinned framework commit ${ISC_FUNCTIONS_PINNED_REF}; refusing to fetch." >&2
   elif ! __isc_manifest_pin="$(__isc_manifest_string "$__isc_manifest" source_revision)" \
-     || [ "$__isc_manifest_pin" != "$ISC_FUNCTIONS_PINNED_REF" ]; then
-    msg "ERROR: $__isc_manifest source_revision does not match the pinned commit ${ISC_FUNCTIONS_PINNED_REF}; refusing to fetch." >&2
+     || [[ ! "$__isc_manifest_pin" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    msg "ERROR: $__isc_manifest source_revision is not a sha256 export content digest; refusing to fetch." >&2
   elif ! __isc_expected="$(__isc_manifest_file_sha "$__isc_manifest" component_loader.sh)"; then
     msg "ERROR: $__isc_manifest does not pin component_loader.sh; refusing to fetch unverified framework code." >&2
   elif ! need_cmd curl; then

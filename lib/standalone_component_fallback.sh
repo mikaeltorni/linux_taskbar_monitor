@@ -226,6 +226,59 @@ Usage:
 EOF
 }
 
+# _sc_ids_from_mode MODE [ARGS...] - Print the id list for a --flag or --flag=ids mode.
+# Parameters: $1 - the mode flag; remaining args - the caller's positional args
+# (a bare --flag takes the next arg as the id list). Returns: 0, printing the ids.
+_sc_ids_from_mode() {
+  local mode="$1"
+  case "$mode" in
+    *=*)
+      printf '%s\n' "${mode#*=}"
+      ;;
+    *)
+      shift
+      printf '%s\n' "${1:-}"
+      ;;
+  esac
+  return 0
+}
+
+# _sc_list_configurable_ids - Print component ids that have a configure handler (field 8).
+# Parameters: none. Returns: 0, printing one id per line.
+_sc_list_configurable_ids() {
+  local id
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    [[ -n "$(_sc_field "$id" 8)" ]] && printf '%s\n' "$id"
+  done < <(_sc_all_ids)
+  return 0
+}
+
+# _sc_list_select_configure_ids - Print component ids marked select_configure (field 10).
+# Parameters: none. Returns: 0, printing one id per line.
+_sc_list_select_configure_ids() {
+  local id
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    [[ "$(_sc_field "$id" 10)" == "select_configure" ]] && printf '%s\n' "$id"
+  done < <(_sc_all_ids)
+  return 0
+}
+
+# _sc_list_component_config_values - Print "id<TAB>value" for each component with a status fn.
+# Parameters: none. Returns: 0, printing the id/value lines.
+_sc_list_component_config_values() {
+  local id status value
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    status="$(_sc_field "$id" 9)"
+    [[ -n "$status" ]] && declare -F "$status" >/dev/null 2>&1 || continue
+    value="$("$status" 2>/dev/null || true)"
+    [[ -n "$value" ]] && printf '%s\t%s\n' "$id" "$value"
+  done < <(_sc_all_ids)
+  return 0
+}
+
 # component_main — Framework-compatible entrypoint for the fallback path.
 component_main() {
   local mode="${1:-}" ids
@@ -244,30 +297,15 @@ component_main() {
       return 0
       ;;
     --list-configurable-components)
-      local id
-      while IFS= read -r id; do
-        [[ -z "$id" ]] && continue
-        [[ -n "$(_sc_field "$id" 8)" ]] && printf '%s\n' "$id"
-      done < <(_sc_all_ids)
+      _sc_list_configurable_ids
       return 0
       ;;
     --list-select-configure-components)
-      local id
-      while IFS= read -r id; do
-        [[ -z "$id" ]] && continue
-        [[ "$(_sc_field "$id" 10)" == "select_configure" ]] && printf '%s\n' "$id"
-      done < <(_sc_all_ids)
+      _sc_list_select_configure_ids
       return 0
       ;;
     --list-component-config-values)
-      local id status value
-      while IFS= read -r id; do
-        [[ -z "$id" ]] && continue
-        status="$(_sc_field "$id" 9)"
-        [[ -n "$status" ]] && declare -F "$status" >/dev/null 2>&1 || continue
-        value="$("$status" 2>/dev/null || true)"
-        [[ -n "$value" ]] && printf '%s\t%s\n' "$id" "$value"
-      done < <(_sc_all_ids)
+      _sc_list_component_config_values
       return 0
       ;;
     --configure-component|--configure-component=*|--export-selection)
@@ -280,23 +318,13 @@ component_main() {
       return 0
       ;;
     --uninstall|--uninstall=*)
-      if [[ "$mode" == --uninstall=* ]]; then
-        ids="${mode#--uninstall=}"
-      else
-        shift
-        ids="${1:-}"
-      fi
+      ids="$(_sc_ids_from_mode "$@")"
       [[ -n "$ids" ]] || { msg "ERROR: --uninstall needs component ids" >&2; return 1; }
       _sc_uninstall_selected "$ids"
       return $?
       ;;
     --reconfigure|--reconfigure=*)
-      if [[ "$mode" == --reconfigure=* ]]; then
-        ids="${mode#--reconfigure=}"
-      else
-        shift
-        ids="${1:-}"
-      fi
+      ids="$(_sc_ids_from_mode "$@")"
       [[ -n "$ids" ]] || { msg "ERROR: --reconfigure needs component ids" >&2; return 1; }
       _sc_run_selected "$ids"
       return $?
@@ -312,12 +340,7 @@ component_main() {
       return $?
       ;;
     --select|--select=*)
-      if [[ "$mode" == --select=* ]]; then
-        ids="${mode#--select=}"
-      else
-        shift
-        ids="${1:-}"
-      fi
+      ids="$(_sc_ids_from_mode "$@")"
       [[ -n "$ids" ]] || { msg "ERROR: --select needs component ids" >&2; return 1; }
       _sc_run_selected "$ids"
       return $?
