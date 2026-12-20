@@ -553,20 +553,30 @@ mod tests {
 
     #[test]
     fn replace_stale_balanced_block_replaces_a_stale_function_body() {
+        match stale_function_body_replacement() {
+            StaleBlockOutcome::Replaced(out) => {
+                assert_eq!(out, "before\nfunction f() {\n  new();\n}\nafter");
+            }
+            other => panic!("expected Replaced, got {other:?}"),
+        }
+    }
+
+    /// Run `replace_stale_balanced_block` over a stale `function f() { ... }`
+    /// body embedded in surrounding content.
+    /// # Arguments
+    /// None.
+    /// # Returns
+    /// The replacement outcome for the stale function body.
+    fn stale_function_body_replacement() -> StaleBlockOutcome {
         let content = "before\nfunction f() {\n  old();\n}\nafter";
-        match replace_stale_balanced_block(
+        replace_stale_balanced_block(
             content,
             "function f() {",
             '{',
             '}',
             None,
             "function f() {\n  new();\n}",
-        ) {
-            StaleBlockOutcome::Replaced(out) => {
-                assert_eq!(out, "before\nfunction f() {\n  new();\n}\nafter");
-            }
-            other => panic!("expected Replaced, got {other:?}"),
-        }
+        )
     }
 
     #[test]
