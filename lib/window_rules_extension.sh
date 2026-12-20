@@ -19,39 +19,40 @@ window_rules_skip_marker() {
   printf '%s\n' "$TARGET_HOME/.config/taskbar-system-status-monitor/window-rules-skipped-x11"
 }
 
-# configure_window_rules_extension — Install the local window-rules extension.
-# Skips on X11/XOrg (Wayland-only). Writes metadata.json + extension.js under
-# ~/.local/share/gnome-shell/extensions/app-rules@local/ and enables it.
+# _wr_write_x11_skip_marker - Record that X11 skips the install so --detect is satisfied.
+# Parameters: none. Returns: 0 after the marker file is written.
+_wr_write_x11_skip_marker() {
+  local marker dir
+  marker="$(window_rules_skip_marker)"
+  dir="$(dirname "$marker")"
+  run_as_target mkdir -p "$dir"
+  printf 'skipped\n' | run_as_target tee "$marker" >/dev/null
+}
 
-configure_window_rules_extension() {
-  msg "Installing local GNOME Shell window rules (Wayland workspace/sticky)"
-
+# _wr_session_gate - Decide whether the window-rules extension may install this session.
+# Parameters: none. Returns: 0 on Wayland (proceed); 1 after writing the X11
+# skip marker; 2 on an unknown session type (refused).
+_wr_session_gate() {
   case "${SESSION_TYPE:-}" in
     wayland)
+      return 0
       ;;
     x11|xorg)
       msg "X11 session detected; skipping custom window-rules extension."
-      local marker dir
-      marker="$(window_rules_skip_marker)"
-      dir="$(dirname "$marker")"
-      run_as_target mkdir -p "$dir"
-      printf 'skipped\n' | run_as_target tee "$marker" >/dev/null
-      return 0
+      _wr_write_x11_skip_marker
+      return 1
       ;;
     *)
       msg "ERROR: SESSION_TYPE=${SESSION_TYPE:-unset}; refusing window-rules (need wayland)." >&2
-      return 1
+      return 2
       ;;
   esac
+}
 
-  # Installing on Wayland: clear any prior X11 skip marker.
-  run_as_target rm -f "$(window_rules_skip_marker)" 2>/dev/null || true
-
-  local ext_id="app-rules@local"
-  local ext_dir="$TARGET_HOME/.local/share/gnome-shell/extensions/$ext_id"
-
-  run_as_target mkdir -p "$ext_dir"
-  run_as_target tee "$ext_dir/metadata.json" >/dev/null <<'EOF'
+# _wr_write_metadata EXT_DIR - Write the app-rules@local metadata.json.
+# Parameters: $1 - extension dir. Returns: the tee pipeline status.
+_wr_write_metadata() {
+  run_as_target tee "$1/metadata.json" >/dev/null <<'EOF'
 {
   "uuid": "app-rules@local",
   "name": "App Window Rules",
@@ -60,8 +61,12 @@ configure_window_rules_extension() {
   "version": 2
 }
 EOF
+}
 
-  run_as_target tee "$ext_dir/extension.js" >/dev/null <<'EOF'
+# _wr_write_extension_js EXT_DIR - Write the app-rules@local extension.js (empty RULES by default).
+# Parameters: $1 - extension dir. Returns: the tee pipeline status.
+_wr_write_extension_js() {
+  run_as_target tee "$1/extension.js" >/dev/null <<'EOF'
 import Shell from 'gi://Shell';
 import Meta from 'gi://Meta';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -139,6 +144,32 @@ export default class AppRulesExtension extends Extension {
   }
 }
 EOF
+}
+
+# configure_window_rules_extension — Install the local window-rules extension.
+# Skips on X11/XOrg (Wayland-only). Writes metadata.json + extension.js under
+# ~/.local/share/gnome-shell/extensions/app-rules@local/ and enables it.
+configure_window_rules_extension() {
+  msg "Installing local GNOME Shell window rules (Wayland workspace/sticky)"
+
+  local gate=0
+  _wr_session_gate || gate=$?
+  if (( gate == 1 )); then
+    return 0
+  fi
+  if (( gate != 0 )); then
+    return 1
+  fi
+
+  # Installing on Wayland: clear any prior X11 skip marker.
+  run_as_target rm -f "$(window_rules_skip_marker)" 2>/dev/null || true
+
+  local ext_id="app-rules@local"
+  local ext_dir="$TARGET_HOME/.local/share/gnome-shell/extensions/$ext_id"
+
+  run_as_target mkdir -p "$ext_dir"
+  _wr_write_metadata "$ext_dir"
+  _wr_write_extension_js "$ext_dir"
 
   enable_shell_extension "$ext_id"
 }

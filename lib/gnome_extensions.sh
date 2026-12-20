@@ -366,21 +366,20 @@ resource_monitor_ext_dir() {
   fi
 }
 
-# install_resource_monitor_core - Mandatory core: download, verify, extract and
-# configure the Resource Monitor extension so the taskbar indicator works on its
-# own regardless of which optional components the user selects. The sub-second
-# refresh *capability* patch lives here; the refresh *value* is configurable in
-# milliseconds through the installer (default 500). The visual/VRAM/per-disk tweaks
-# are split into separately selectable components below.
-install_resource_monitor_core() {
-  msg "Installing Resource Monitor taskbar CPU/RAM/disk/ethernet/GPU indicator (core)"
+# _rm_core_check_commands - Fail fast when a tool the core install needs is missing.
+# Parameters: none. Returns: 0 when every required command exists, otherwise 1.
+_rm_core_check_commands() {
   need_cmd curl || { msg "ERROR: curl is required to download Resource Monitor"; return 1; }
   need_cmd unzip || { msg "ERROR: unzip is required to extract Resource Monitor"; return 1; }
   need_cmd gsettings || { msg "ERROR: gsettings is required to configure Resource Monitor"; return 1; }
   need_cmd glib-compile-schemas || { msg "ERROR: glib-compile-schemas is required after schema patches"; return 1; }
   need_cmd sha256sum || { msg "ERROR: sha256sum is required to verify the Resource Monitor zip"; return 1; }
   need_cmd gnome-shell || { msg "ERROR: gnome-shell is required to read the running Shell version"; return 1; }
+}
 
+# _rm_core_resolve_shell_version - Resolve the integer GNOME Shell major version into RM_CORE_SHELL_VERSION.
+# Parameters: none. Returns: 0 on success; 1 after printing the parse error when the version cannot be read.
+_rm_core_resolve_shell_version() {
   # Resolve the Shell version BEFORE wiping the live extension tree so a parse
   # failure cannot leave a half-applied (refresh-patched, unpinned) install.
   local shell_version
@@ -389,19 +388,13 @@ install_resource_monitor_core() {
     msg "ERROR: could not parse GNOME Shell version from 'gnome-shell --version' (needed to pin metadata against EGO overwrite)"
     return 1
   fi
+  RM_CORE_SHELL_VERSION="$shell_version"
+}
 
-  local ext_id="$RESOURCE_MONITOR_EXTENSION_ID"
-  local ext_dir="$TARGET_HOME/.local/share/gnome-shell/extensions/$ext_id"
-  local tmpdir zip_file staging gpu_devices
-  # The patch helper runs as the desktop user even when the installer has sudo.
-  # Give that user traversal rights to the private staging directory.
-  tmpdir="$(run_as_target mktemp -d)"
-  zip_file="$tmpdir/resource-monitor.zip"
-  staging="$tmpdir/staging"
-  # Drop the staging tree on any early return so a failed patch cannot linger.
-  # shellcheck disable=SC2064
-  trap 'rm -rf "$tmpdir"' RETURN
-
+# _rm_core_download_zip ZIP_FILE - Download the Resource Monitor zip and verify its pinned SHA-256.
+# Parameters: $1 - destination zip path. Returns: 0 when downloaded and verified, otherwise 1.
+_rm_core_download_zip() {
+  local zip_file="$1"
   curl -fL "$RESOURCE_MONITOR_EXTENSION_URL" -o "$zip_file"
   if [ -z "$RESOURCE_MONITOR_EXTENSION_SHA256" ]; then
     msg "ERROR: RESOURCE_MONITOR_EXTENSION_SHA256 is unset or empty; refusing to install an unverified Resource Monitor zip"
@@ -411,11 +404,16 @@ install_resource_monitor_core() {
     msg "ERROR: Resource Monitor zip SHA-256 mismatch (expected $RESOURCE_MONITOR_EXTENSION_SHA256)"
     return 1
   }
+}
 
+# _rm_core_stage_extension TMPDIR STAGING SHELL_VERSION - Extract the zip and apply the staged refresh patch + metadata pin.
+# Parameters: $1 - tmpdir holding the zip; $2 - staging dir; $3 - resolved Shell version. Returns: 0 on success, otherwise 1.
+_rm_core_stage_extension() {
+  local tmpdir="$1" staging="$2" shell_version="$3"
   # Stage extract + refresh patch + metadata pin BEFORE touching the live tree
   # so a patch/pin failure leaves the previously working extension intact.
   mkdir -p "$staging"
-  unzip -q "$zip_file" -d "$staging"
+  unzip -q "$tmpdir/resource-monitor.zip" -d "$staging"
   if [ "$(id -u)" -eq 0 ]; then
     chown -R "$TARGET_USER:$TARGET_USER" "$staging"
   fi
@@ -429,44 +427,12 @@ install_resource_monitor_core() {
   # extension over the local patches on shell reload, which previously
   # reverted the gradient colors back to upstream's threshold coloring.
   patch_extension_metadata "$staging" metadata.json "$shell_version" 9999
+}
 
-  run_as_target mkdir -p "$(dirname "$ext_dir")"
-  # Crash-safe publish: stage into $ext_dir.new, move the live tree aside to
-  # $ext_dir.old, then rename .new into place. Never rm the only good tree
-  # before the replacement name exists (rollback if the final mv fails).
-  local publish_dir="${ext_dir}.new"
-  local backup_dir="${ext_dir}.old"
-  run_as_target rm -rf "$publish_dir" "$backup_dir"
-  run_as_target mkdir -p "$publish_dir"
-  if declare -F run_as_target >/dev/null 2>&1; then
-    run_as_target cp -a "$staging/." "$publish_dir/"
-  else
-    cp -a "$staging/." "$publish_dir/"
-  fi
-  if [ "$(id -u)" -eq 0 ]; then
-    chown -R "$TARGET_USER:$TARGET_USER" "$publish_dir"
-  fi
-  if [ -e "$ext_dir" ]; then
-    if ! run_as_target mv "$ext_dir" "$backup_dir"; then
-      msg "ERROR: could not move live extension aside for publish"
-      run_as_target rm -rf "$publish_dir"
-      return 1
-    fi
-  fi
-  if ! run_as_target mv "$publish_dir" "$ext_dir"; then
-    msg "ERROR: could not publish staged Resource Monitor tree"
-    if [ -e "$backup_dir" ]; then
-      run_as_target mv "$backup_dir" "$ext_dir" \
-        || msg "ERROR: rollback also failed; backup at $backup_dir"
-    fi
-    return 1
-  fi
-  run_as_target rm -rf "$backup_dir"
-  rm -rf "$tmpdir"
-  trap - RETURN
-
-  sync_resource_monitor_user_schema "$ext_dir" || return 1
-
+# _rm_core_apply_gsettings EXT_DIR - Apply the core Resource Monitor GSettings to the installed extension.
+# Parameters: $1 - installed extension dir. Returns: the status of the last apply helper call.
+_rm_core_apply_gsettings() {
+  local ext_dir="$1"
   # refreshtime value is owned by the rm_refresh_interval component
   # (apply_resource_monitor_refresh_interval). Core only patches capability via
   # patch-refresh above so deselected refresh does not leave detect green.
@@ -512,7 +478,12 @@ install_resource_monitor_core() {
   # rm_panel_spacing component via rm-monitor patch-stable-width; the spacing
   # mode is passed straight through to it when that component runs.
   apply_resource_monitor_width_gsettings "$ext_dir" "$(resource_monitor_spacing_mode)"
+}
 
+# _rm_core_apply_gpu_devices EXT_DIR - Probe NVIDIA devices and set gpudeviceslist, clearing it on probe failure.
+# Parameters: $1 - installed extension dir. Returns: 0 always; probe failures only warn and clear the list.
+_rm_core_apply_gpu_devices() {
+  local ext_dir="$1"
   local gpu_rc=0
   local gpu_devices=""
   gpu_devices="$(rm_monitor report-cuda-devices)" || gpu_rc=$?
@@ -528,6 +499,78 @@ install_resource_monitor_core() {
   elif [ -n "$gpu_devices" ]; then
     ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor gpudeviceslist "$gpu_devices"
   fi
+}
+
+# install_resource_monitor_core - Mandatory core: download, verify, extract and
+# configure the Resource Monitor extension so the taskbar indicator works on its
+# own regardless of which optional components the user selects. The sub-second
+# refresh *capability* patch lives here; the refresh *value* is configurable in
+# milliseconds through the installer (default 500). The visual/VRAM/per-disk tweaks
+# are split into separately selectable components below.
+install_resource_monitor_core() {
+  msg "Installing Resource Monitor taskbar CPU/RAM/disk/ethernet/GPU indicator (core)"
+  _rm_core_check_commands || return 1
+
+  local shell_version
+  if ! _rm_core_resolve_shell_version; then
+    return 1
+  fi
+  shell_version="$RM_CORE_SHELL_VERSION"
+
+  local ext_id="$RESOURCE_MONITOR_EXTENSION_ID"
+  local ext_dir="$TARGET_HOME/.local/share/gnome-shell/extensions/$ext_id"
+  local tmpdir zip_file staging
+  # The patch helper runs as the desktop user even when the installer has sudo.
+  # Give that user traversal rights to the private staging directory.
+  tmpdir="$(run_as_target mktemp -d)"
+  zip_file="$tmpdir/resource-monitor.zip"
+  staging="$tmpdir/staging"
+  # Drop the staging tree on any early return so a failed patch cannot linger.
+  # shellcheck disable=SC2064
+  trap 'rm -rf "$tmpdir"' RETURN
+
+  _rm_core_download_zip "$zip_file" || return 1
+  _rm_core_stage_extension "$tmpdir" "$staging" "$shell_version"
+
+  run_as_target mkdir -p "$(dirname "$ext_dir")"
+  # Crash-safe publish: stage into $ext_dir.new, move the live tree aside to
+  # $ext_dir.old, then rename .new into place. Never rm the only good tree
+  # before the replacement name exists (rollback if the final mv fails).
+  local publish_dir="${ext_dir}.new"
+  local backup_dir="${ext_dir}.old"
+  run_as_target rm -rf "$publish_dir" "$backup_dir"
+  run_as_target mkdir -p "$publish_dir"
+  if declare -F run_as_target >/dev/null 2>&1; then
+    run_as_target cp -a "$staging/." "$publish_dir/"
+  else
+    cp -a "$staging/." "$publish_dir/"
+  fi
+  if [ "$(id -u)" -eq 0 ]; then
+    chown -R "$TARGET_USER:$TARGET_USER" "$publish_dir"
+  fi
+  if [ -e "$ext_dir" ]; then
+    if ! run_as_target mv "$ext_dir" "$backup_dir"; then
+      msg "ERROR: could not move live extension aside for publish"
+      run_as_target rm -rf "$publish_dir"
+      return 1
+    fi
+  fi
+  if ! run_as_target mv "$publish_dir" "$ext_dir"; then
+    msg "ERROR: could not publish staged Resource Monitor tree"
+    if [ -e "$backup_dir" ]; then
+      run_as_target mv "$backup_dir" "$ext_dir" \
+        || msg "ERROR: rollback also failed; backup at $backup_dir"
+    fi
+    return 1
+  fi
+  run_as_target rm -rf "$backup_dir"
+  rm -rf "$tmpdir"
+  trap - RETURN
+
+  sync_resource_monitor_user_schema "$ext_dir" || return 1
+
+  _rm_core_apply_gsettings "$ext_dir"
+  _rm_core_apply_gpu_devices "$ext_dir"
 
   enable_shell_extension "$ext_id"
   RESOURCE_MONITOR_EXT_DIR="$ext_dir"

@@ -1,0 +1,534 @@
+r##"    // ── Process popup: top resource users per metric over a rolling window ──
+    // Left-click opens this menu instead of launching the configured action.
+    // A background sampler keeps a per-process-name history of CPU, RAM, disk
+    // IO, network IO, GPU and VRAM use, and each section lists the processes
+    // that consumed the most of one metric across the trailing window.
+    //
+    // Each row carries two columns. "now" is the live reading, refreshed on
+    // the panel's own refresh-time setting for as long as the menu stays
+    // open, and answers "what is this using right now?". "avg" is the
+    // trailing-window mean, and answers "what has been eating this lately?".
+    //
+    // Rows are ranked by "now", so each section always names the processes
+    // currently using the metric — including one that just started and has no
+    // history yet. Because that ranking changes on every tick, the rows are
+    // fixed slots whose text is rewritten in place rather than menu items
+    // rebuilt underneath the pointer. A section keeps every slot it was built
+    // with even when nothing is using the metric, so an idle GPU or an
+    // unplugged cable leaves a gap instead of collapsing the popup and moving
+    // everything below it.
+    //
+    // PanelMenu.Button.vfunc_event toggles this.menu on every BUTTON_PRESS,
+    // and it runs before the button-press-event handler (_clickManager). With
+    // both toggling, the two cancelled out as soon as the menu held rows: the
+    // base class opened it and _clickManager closed it again, so the popup
+    // stopped responding after its first use. Own the toggle here instead —
+    // once, for button 1 / touch only — and populate before opening, because
+    // PopupMenu.open() bails out while the menu is still empty.
+    vfunc_event(event) {
+      const type = event.type();
+      const isPrimaryPress =
+        type === Clutter.EventType.TOUCH_BEGIN ||
+        (type === Clutter.EventType.BUTTON_PRESS && event.get_button() === 1);
+
+      if (this.menu && isPrimaryPress) {
+        this._toggleProcessMenu();
+      }
+
+      return Clutter.EVENT_PROPAGATE;
+    }
+
+    _toggleProcessMenu() {
+      if (!this.menu) {
+        return;
+      }
+
+      if (this.menu.isOpen) {
+        this.menu.close();
+        this._topLiveStop();
+        return;
+      }
+
+      this._refreshProcessMenu();
+      this.menu.open();
+      this._topLiveStart();
+    }
+
+    // ── Rolling window configuration ─────────────────────────────────────
+    // U2TSSM is this repository's name condensed to its initials (Ubuntu 2404
+    // Taskbar System Status Monitor). It is read live, so exporting it into
+    // the session changes the window without re-patching; the baked-in default
+    // below is written at install time by
+    // `rm-monitor patch-process-popup --window-minutes N`.
+    _topUsersWindowMinutes() {
+      const patchedMinutes = __TOP_WINDOW_MINUTES__;
+      const raw = GLib.getenv("U2TSSM");
+      const parsed = raw === null ? Number.NaN : Number.parseInt(raw, 10);
+
+      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 1440) {
+        return parsed;
+      }
+
+      return patchedMinutes;
+    }
+
+    _topSampleSeconds() {
+      return 10;
+    }
+
+    _topBucketSeconds() {
+      // One bucket per window-minute keeps the bucket count near 60 whatever
+      // the window is, so memory stays bounded; the floor keeps eviction
+      // fine-grained for very short windows.
+      return Math.max(10, this._topUsersWindowMinutes());
+    }
+
+    // ── Sampler lifecycle ────────────────────────────────────────────────
+    _topUsersStart() {
+      if (this._topSampleTimer) {
+        return;
+      }
+
+      this._topBuckets = [];
+      this._topCurrentBucket = null;
+      this._topProcPrev = new Map();
+      this._topProcNames = new Map();
+      this._topWalk = null;
+      this._topWalkSource = null;
+      this._topDecoder = null;
+      this._topCpuTotalPrev = 0;
+      this._topNetPrev = new Map();
+      this._topNetSampledAt = 0;
+      this._topLastSampleAt = 0;
+      this._topGpuBusy = false;
+      this._topNetBusy = false;
+      this._topGpuFeedPending = false;
+      this._topNetFeedPending = false;
+      this._topLiveTimer = null;
+      this._topLiveSections = [];
+      this._topLiveProc = new Map();
+      this._topLiveExtra = new Map();
+      this._topAverages = new Map();
+      this._topLivePrev = new Map();
+      this._topLiveCpuPrev = 0;
+      this._topLiveAt = 0;
+      this._topMemTotalKb = this._topReadMemTotalKb();
+      this._topGpuProgram = GLib.find_program_in_path("nvidia-smi");
+      this._topNetProgram = GLib.find_program_in_path("ss");
+
+      this._topSampleTimer = GLib.timeout_add_seconds(
+        GLib.PRIORITY_LOW,
+        this._topSampleSeconds(),
+        this._topSampleTick.bind(this)
+      );
+      this._topSampleTick();
+    }
+
+    _topUsersStop() {
+      this._topLiveStop();
+
+      if (this._topSampleTimer) {
+        GLib.Source.remove(this._topSampleTimer);
+        this._topSampleTimer = null;
+      }
+
+      // An in-flight chunked /proc walk owns an idle source of its own.
+      if (this._topWalkSource) {
+        GLib.Source.remove(this._topWalkSource);
+        this._topWalkSource = null;
+      }
+      this._topWalk = null;
+    }
+
+    _topSampleTick() {
+      if (this._destroyed) {
+        this._topSampleTimer = null;
+        return GLib.SOURCE_REMOVE;
+      }
+
+      // A sampler that throws must not take the timer — and with it every
+      // later sample — down with it.
+      try {
+        this._topRotateBuckets();
+        this._topSampleProcesses();
+        this._topSampleGpu();
+        this._topSampleNetwork();
+      } catch (error) {
+        this._logger.error(
+          `[Resource_Monitor] Top-users sampling failed: ${error}`
+        );
+      }
+
+      return GLib.SOURCE_CONTINUE;
+    }
+
+    _topRotateBuckets() {
+      const now = GLib.get_monotonic_time() / 1000000;
+      const bucketSeconds = this._topBucketSeconds();
+
+      if (
+        !this._topCurrentBucket ||
+        now - this._topCurrentBucket.at >= bucketSeconds
+      ) {
+        this._topCurrentBucket = { at: now, samples: 0, totals: new Map() };
+        this._topBuckets.push(this._topCurrentBucket);
+      }
+
+      const maxBuckets =
+        Math.ceil((this._topUsersWindowMinutes() * 60) / bucketSeconds) + 1;
+      while (this._topBuckets.length > maxBuckets) {
+        this._topBuckets.shift();
+      }
+    }
+
+    _topAddSample(name, metric, value) {
+      const bucket = this._topCurrentBucket;
+      if (!bucket || !name || !(value > 0)) {
+        return;
+      }
+
+      let entry = bucket.totals.get(name);
+      if (!entry) {
+        // Bound the per-bucket map: a burst of uniquely named short-lived
+        // processes must not grow the Shell's heap without limit.
+        if (bucket.totals.size >= 256) {
+          return;
+        }
+        entry = { cpu: 0, ram: 0, disk: 0, net: 0, gpu: 0, vram: 0 };
+        bucket.totals.set(name, entry);
+      }
+
+      entry[metric] += value;
+    }
+
+    // ── /proc sampling (CPU, RAM, disk IO) ───────────────────────────────
+    // A full sweep touches two files per process — roughly 1600 reads on a
+    // busy desktop, ~25 ms — which is several dropped frames if it runs in one
+    // go on the Shell's main loop. The sweep is therefore split into small
+    // chunks driven by low-priority idle callbacks, so it only ever runs
+    // between frames.
+    _topReadTextFile(path) {
+      try {
+        const [ok, bytes] = GLib.file_get_contents(path);
+        if (!ok) {
+          return null;
+        }
+        // One decoder for the whole sweep: allocating one per file cost more
+        // than the reads themselves.
+        this._topDecoder ??= new TextDecoder();
+        return this._topDecoder.decode(bytes);
+      } catch (error) {
+        // /proc entries routinely vanish between readdir and read.
+        return null;
+      }
+    }
+
+    _topReadMemTotalKb() {
+      const meminfo = this._topReadTextFile("/proc/meminfo");
+      const match = meminfo === null ? null : /MemTotal:\s+(\d+)/.exec(meminfo);
+      return match ? Number.parseInt(match[1], 10) : 0;
+    }
+
+    _topReadCpuTotalJiffies() {
+      const stat = this._topReadTextFile("/proc/stat");
+      if (stat === null) {
+        return 0;
+      }
+
+      const fields = stat.split("\n", 1)[0].trim().split(/\s+/);
+      let total = 0;
+      for (let i = 1; i < fields.length; i++) {
+        const jiffies = Number.parseInt(fields[i], 10);
+        if (Number.isFinite(jiffies)) {
+          total += jiffies;
+        }
+      }
+
+      return total;
+    }
+
+    _topReadProcIoBytes(pid) {
+      // Unreadable for processes owned by other users. -1 means "unknown",
+      // never "idle", so the next delta is skipped instead of counted.
+      const io = this._topReadTextFile(`/proc/${pid}/io`);
+      if (io === null) {
+        return -1;
+      }
+
+      let total = 0;
+      let found = 0;
+      for (const line of io.split("\n")) {
+        // "cancelled_write_bytes" deliberately does not match either prefix.
+        if (line.startsWith("read_bytes:") || line.startsWith("write_bytes:")) {
+          const value = Number.parseInt(line.slice(line.indexOf(":") + 1), 10);
+          if (Number.isFinite(value)) {
+            total += value;
+            found += 1;
+          }
+        }
+      }
+
+      return found === 2 ? total : -1;
+    }
+
+    _topListPids() {
+      let dir;
+      try {
+        dir = GLib.Dir.open("/proc", 0);
+      } catch (error) {
+        return [];
+      }
+
+      const pids = [];
+      let entry;
+      while ((entry = dir.read_name()) !== null) {
+        // Every /proc entry starting with a digit is a PID, and a charCode
+        // test is markedly cheaper than a regex across ~800 entries.
+        const first = entry.charCodeAt(0);
+        if (first >= 48 && first <= 57) {
+          pids.push(entry);
+        }
+      }
+      dir.close();
+
+      return pids;
+    }
+
+    // One walker serves both cadences: the 10 s sweep that feeds the rolling
+    // buckets and the live sweep behind the "now" column. `live` only picks
+    // which delta state the sweep advances — each keeps its own previous
+    // reading and its own timestamps, so neither distorts the other's
+    // interval, and neither can be ranked from the other's numbers.
+    _topBeginWalk(live) {
+      if (this._topWalk) {
+        // The previous sweep has not finished. Skipping keeps one consistent
+        // set of deltas instead of interleaving two walks over the same state.
+        return false;
+      }
+
+      const pids = this._topListPids();
+      if (pids.length === 0) {
+        return false;
+      }
+
+      const now = GLib.get_monotonic_time() / 1000000;
+      const since = live ? this._topLiveAt : this._topLastSampleAt;
+      const elapsed = since > 0 ? now - since : 0;
+      const cpuTotal = this._topReadCpuTotalJiffies();
+      const cpuPrev = live ? this._topLiveCpuPrev : this._topCpuTotalPrev;
+
+      if (live) {
+        this._topLiveAt = now;
+        this._topLiveCpuPrev = cpuTotal;
+      } else {
+        this._topLastSampleAt = now;
+        this._topCpuTotalPrev = cpuTotal;
+      }
+
+      this._topWalk = {
+        live,
+        pids,
+        index: 0,
+        elapsed,
+        cpuDelta: cpuTotal - cpuPrev,
+        previous: live ? this._topLivePrev : this._topProcPrev,
+        current: new Map(),
+        names: new Map(),
+        totals: new Map(),
+      };
+      this._topWalkSource = GLib.idle_add(
+        GLib.PRIORITY_LOW,
+        this._topWalkStep.bind(this)
+      );
+
+      return true;
+    }
+
+    _topSampleProcesses() {
+      this._topBeginWalk(false);
+    }
+
+    _topWalkStep() {
+      const walk = this._topWalk;
+      if (this._destroyed || !walk) {
+        this._topWalk = null;
+        this._topWalkSource = null;
+        return GLib.SOURCE_REMOVE;
+      }
+
+      // ~2 ms of work per callback: small enough to disappear between frames.
+      const end = Math.min(walk.pids.length, walk.index + 128);
+      try {
+        for (; walk.index < end; walk.index++) {
+          this._topWalkOne(walk, walk.pids[walk.index]);
+        }
+      } catch (error) {
+        this._logger.error(
+          `[Resource_Monitor] Top-users /proc walk failed: ${error}`
+        );
+        this._topWalk = null;
+        this._topWalkSource = null;
+        return GLib.SOURCE_REMOVE;
+      }
+
+      if (walk.index < walk.pids.length) {
+        return GLib.SOURCE_CONTINUE;
+      }
+
+      this._topProcNames = walk.names;
+
+      if (walk.live) {
+        this._topLivePrev = walk.current;
+        this._topLiveProc = walk.totals;
+        this._topRenderLiveValues();
+      } else {
+        this._topProcPrev = walk.current;
+
+        // Only count a sample once deltas exist, so the very first sweep does
+        // not dilute every average by one empty slot.
+        if (this._topCurrentBucket && walk.previous.size > 0) {
+          this._topCurrentBucket.samples += 1;
+        }
+
+        // Keep the "avg" column moving while the menu stays open. Aggregating
+        // costs a pass over every bucket, so it is done on the 10 s sweep that
+        // can actually change the answer, never on a live tick.
+        if (this.menu && this.menu.isOpen) {
+          this._topAverages = this._topAggregate().totals;
+        }
+      }
+
+      this._topWalk = null;
+      this._topWalkSource = null;
+      return GLib.SOURCE_REMOVE;
+    }
+
+    _topWalkOne(walk, pid) {
+      const stat = this._topReadTextFile(`/proc/${pid}/stat`);
+      if (stat === null) {
+        return;
+      }
+
+      // comm is parenthesised and may itself contain spaces or brackets, so
+      // the *last* ")" ends it and every numeric field follows from there.
+      const opened = stat.indexOf("(");
+      const closed = stat.lastIndexOf(")");
+      if (opened < 0 || closed < opened) {
+        return;
+      }
+
+      const name = stat.slice(opened + 1, closed);
+      // /proc/pid/stat is single-space separated from the state field on, so
+      // fields[i] is field i + 3: utime 14, stime 15, starttime 22, rss 24.
+      const fields = stat.slice(closed + 2).split(" ");
+      if (fields.length < 22) {
+        return;
+      }
+
+      const jiffies =
+        Number.parseInt(fields[11], 10) + Number.parseInt(fields[12], 10);
+      const rssPages = Number.parseInt(fields[21], 10);
+      const io = this._topReadProcIoBytes(pid);
+      // Key on start time too: PIDs are recycled, and a recycled PID's
+      // counters restart from zero.
+      const key = `${pid}:${fields[19]}`;
+
+      walk.current.set(key, { jiffies, io });
+      walk.names.set(pid, name);
+
+      // A live sweep ranks the popup; a bucket sweep feeds the averages. Same
+      // arithmetic either way, so the destination is the only thing that
+      // changes here.
+      const record = (metric, value) => {
+        if (!walk.live) {
+          this._topAddSample(name, metric, value);
+          return;
+        }
+
+        let entry = walk.totals.get(name);
+        if (!entry) {
+          entry = { cpu: 0, ram: 0, disk: 0 };
+          walk.totals.set(name, entry);
+        }
+        entry[metric] += value;
+      };
+
+      // /proc counts RSS in pages; 4 KiB is the page size on every platform
+      // this extension supports (x86_64 / aarch64).
+      const ram =
+        this._topMemTotalKb > 0 && Number.isFinite(rssPages)
+          ? (100 * rssPages * 4) / this._topMemTotalKb
+          : null;
+
+      // RAM is a level, not a delta, so a live sweep can rank it from its very
+      // first reading. The bucket sweep still waits for deltas: adding a RAM
+      // sample to a bucket whose sample count has not advanced would inflate
+      // that minute's average.
+      if (walk.live && ram !== null) {
+        record("ram", ram);
+      }
+
+      const before = walk.previous.get(key);
+      if (before === undefined) {
+        return;
+      }
+
+      if (walk.cpuDelta > 0 && Number.isFinite(jiffies)) {
+        record("cpu", (100 * (jiffies - before.jiffies)) / walk.cpuDelta);
+      }
+
+      if (!walk.live && ram !== null) {
+        record("ram", ram);
+      }
+
+      if (walk.elapsed > 0 && io >= 0 && before.io >= 0) {
+        record("disk", Math.max(0, io - before.io) / walk.elapsed);
+      }
+    }
+
+    // ── Subprocess sampling (GPU, network) ───────────────────────────────
+    _topSpawnAsync(argv, onOutput) {
+      let proc;
+      try {
+        proc = new Gio.Subprocess({
+          argv,
+          flags:
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
+        });
+        proc.init(null);
+      } catch (error) {
+        onOutput(null);
+        return;
+      }
+
+      proc.communicate_utf8_async(null, this._ioCancellable, (p, res) => {
+        let stdout = "";
+        try {
+          [, stdout] = p.communicate_utf8_finish(res);
+        } catch (error) {
+          onOutput(null);
+          return;
+        }
+
+        if (this._destroyed) {
+          return;
+        }
+
+        try {
+          onOutput(stdout ?? "");
+        } catch (error) {
+          this._logger.error(
+            `[Resource_Monitor] Top-users sampler failed on ${argv[0]}: ${error}`
+          );
+        }
+      });
+    }
+
+    // `feed` marks a run whose reading belongs in the rolling buckets. The
+    // live column spawns extra runs with feed=false: those refresh the "now"
+    // column only, because contributing them would silently weight the
+    // averages towards whenever the popup happened to be open. A feeding run
+    // that arrives while a live run is still in flight is not dropped — the
+    // request is held and handed to the next run to complete, so the bucket
+    // cadence survives having the popup open.
+"##

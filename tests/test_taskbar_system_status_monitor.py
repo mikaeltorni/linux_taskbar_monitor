@@ -636,7 +636,11 @@ def test_top_users_window_is_a_persisted_configurable_component():
 
 def test_top_users_popup_covers_every_panel_metric():
     """The popup ranks users of each metric the panel shows, not just CPU and RAM."""
-    popup = (ROOT_DIR / "src" / "patch_process_popup.rs").read_text(encoding="utf-8")
+    # The patcher is split into a facade plus sibling modules under
+    # src/patch_process_popup/, so search the whole module, not just the entry file.
+    popup_files = sorted((ROOT_DIR / "src").glob("patch_process_popup*.rs"))
+    popup_files += sorted((ROOT_DIR / "src" / "patch_process_popup").glob("*.rs"))
+    popup = "\n".join(path.read_text(encoding="utf-8") for path in popup_files)
 
     # One section per panel metric, each naming the top processes for it.
     for label in ("CPU", "RAM", "Disk", "Network", "GPU", "VRAM"):
