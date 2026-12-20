@@ -208,7 +208,11 @@ def test_install_runs_core_before_component_selection():
 
 
 def test_core_reserves_tight_stable_per_value_widths():
-    """Value labels get snug fixed widths in stable mode so the taskbar does not shift."""
+    """Value labels get snug fixed widths in stable mode so the taskbar does not shift.
+    Parameters: none
+    Returns: None
+    """
+    print("parameters=none")
     core = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
 
     # The default (stable) spacing reserves a tight width per value: sized to the
@@ -258,6 +262,7 @@ def test_core_reserves_tight_stable_per_value_widths():
         "diskspacewidth",
     ):
         assert key not in components, f"{key} must not be a component toggle"
+    print(None)
 
 
 def test_core_keeps_only_the_primary_network_column():
