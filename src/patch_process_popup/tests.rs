@@ -61,16 +61,41 @@ fn every_requested_metric_has_its_own_section() {
 
 #[test]
 fn every_row_carries_a_live_column_beside_the_average() {
-    // One formatter owns both columns, so an in-place live repaint cannot
-    // drift out of alignment with the row the initial render produced.
+    assert_top_row_formatter_owns_both_columns();
+    assert_header_names_the_now_and_avg_columns();
+    assert_rows_stay_ranked_by_the_average();
+}
+
+/// Assert that one formatter owns both row columns, so an in-place live
+/// repaint cannot drift out of alignment with the row the initial render
+/// produced.
+/// # Arguments
+/// None.
+/// # Returns
+/// Nothing; panics when either assertion fails.
+fn assert_top_row_formatter_owns_both_columns() {
     assert!(METHODS_TEMPLATE.contains("_topRowText(label, current, average, format) {"));
     assert!(
         METHODS_TEMPLATE.contains(r#"${label.padEnd(19)}${format(current).padStart(11)}${format("#)
     );
-    // The header names the two columns.
+}
+
+/// Assert that the section header names the two columns.
+/// # Arguments
+/// None.
+/// # Returns
+/// Nothing; panics when the header assertion fails.
+fn assert_header_names_the_now_and_avg_columns() {
     assert!(METHODS_TEMPLATE.contains(r#"_("now").padStart(11)}${_("avg").padStart(11)}"#));
-    // Rows stay ranked by the average, so their order holds still while
-    // the live column ticks underneath.
+}
+
+/// Assert that rows stay ranked by the average, so their order holds still
+/// while the live column ticks underneath.
+/// # Arguments
+/// None.
+/// # Returns
+/// Nothing; panics when the ranking assertion fails.
+fn assert_rows_stay_ranked_by_the_average() {
     assert!(METHODS_TEMPLATE.contains(".sort((a, b) => b[1] - a[1])"));
 }
 

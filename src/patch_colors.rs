@@ -555,13 +555,41 @@ mod tests {
 
     #[test]
     fn patches_upstream_extension_source() {
+        let patched = patched_upstream_colors();
+        assert_gradient_methods_injected(&patched);
+        assert_support_block_precedes_class(&patched);
+    }
+
+    /// Patch the upstream fixture and return the patched extension source.
+    /// # Arguments
+    /// None.
+    /// # Returns
+    /// The patched source; panics when the patch fails or reports no change.
+    fn patched_upstream_colors() -> String {
         let (patched, changed) = patch_extension_js(&upstream()).expect("patched");
         assert!(changed);
+        patched
+    }
+
+    /// Assert that the injected gradient plumbing is present in the patched
+    /// source.
+    /// # Arguments
+    /// * `patched` - the patched extension source.
+    /// # Returns
+    /// Nothing; panics when any assertion fails.
+    fn assert_gradient_methods_injected(patched: &str) {
         assert!(patched.contains("_gradientGetUsageColor"));
         assert!(patched.contains("return this._gradientGetUsageColor(value, colors);"));
         assert!(patched.contains("colors === this._diskSpaceColors"));
         assert!(patched.contains("const GRADIENT_CONFIGS = {"));
-        // The support block must precede the class declaration.
+    }
+
+    /// Assert that the support block precedes the class declaration.
+    /// # Arguments
+    /// * `patched` - the patched extension source.
+    /// # Returns
+    /// Nothing; panics when either anchor is missing or misordered.
+    fn assert_support_block_precedes_class(patched: &str) {
         let block_at = patched
             .find("Gradient color support")
             .expect("support block");

@@ -551,14 +551,44 @@ mod tests {
 
     #[test]
     fn extension_js_gets_controller_ram_hook_and_destroy_cleanup() {
+        let patched = patched_upstream_extension_js();
+        assert_controller_ram_hook_and_destroy_cleanup(&patched);
+        assert_upstream_method_bodies_survive(&patched);
+    }
+
+    /// Patch the upstream extension fixture and return the patched source.
+    /// # Arguments
+    /// None.
+    /// # Returns
+    /// The patched extension.js source; panics when the patch fails or
+    /// reports no change.
+    fn patched_upstream_extension_js() -> String {
         let (patched, changed) = patch_extension_js(UPSTREAM_EXTENSION_JS, 15, 5, 1000, 128)
             .expect("patch upstream fixture");
         assert!(changed);
+        patched
+    }
+
+    /// Assert that the controller RAM hook and destroy cleanup are injected
+    /// into the patched source.
+    /// # Arguments
+    /// * `patched` - the patched extension.js source.
+    /// # Returns
+    /// Nothing; panics when any assertion fails.
+    fn assert_controller_ram_hook_and_destroy_cleanup(patched: &str) {
         assert!(patched.contains(SUPPORT_MARKER));
         assert!(patched.contains("_flashNoteDiskFree(filesystem, availableBytes, totalBytes)"));
         assert!(patched.contains("this._flashSet(\"ram\", freePercent < 15, options.flashLabel);"));
         assert!(patched.contains("this._flashStop();"));
-        // The upstream method bodies survive around the injected block.
+    }
+
+    /// Assert that the upstream method bodies survive around the injected
+    /// block.
+    /// # Arguments
+    /// * `patched` - the patched extension.js source.
+    /// # Returns
+    /// Nothing; panics when any assertion fails.
+    fn assert_upstream_method_bodies_survive(patched: &str) {
         assert!(patched.contains("_notifyMemoryAlert(title, message) {"));
         assert!(patched.contains("valueLabel.style = this._getUsageColor(display.value, colors);"));
     }
