@@ -423,6 +423,7 @@ _rm_core_stage_extension() {
   # The live refreshtime value is owned by the rm_refresh_interval component
   # (apply_resource_monitor_refresh_interval), not by core.
   rm_monitor patch-refresh "$staging"
+  bash "$SCRIPT_DIR/lib/patch_cpu_heat.sh" "$staging" || exit 1
 
   # Pin the version high (9999) so GNOME never auto-updates the EGO-sourced
   # extension over the local patches on shell reload, which previously
@@ -444,7 +445,7 @@ _rm_core_apply_gsettings() {
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor extensionposition "'right'"
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor displaymode "'primary'"
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor iconsstatus true
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor itemsposition "['eth', 'cpu', 'ram', 'stats', 'space', 'wlan', 'gpu']"
+  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor itemsposition "['cpu', 'ram', 'stats', 'space', 'wlan', 'gpu', 'eth']"
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor cpustatus true
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor cpufrequencystatus false
   ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor cpuloadaveragestatus false

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")/.."
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+mkdir -p "$stage"/{panel,services}
+gui="$stage/panel/mainGui.js"
+cat > "$gui" <<'JS'
+  indicator._cpuValue = _createValueLabel("--");
+  addChild(indicator._cpuValue);
+  addChild(indicator._cpuUnit);
+JS
+for pass in 1 2; do
+  bash lib/patch_cpu_heat.sh "$stage"
+done
+test "$(grep -c 'addChild(indicator._cpuHeat)' "$gui")" = 1
+grep -A1 'addChild(indicator._cpuHeat)' "$gui" | grep -F 'addChild(indicator._cpuValue)'
+grep -F 'indicator._cpuHeat.hide()' "$gui"

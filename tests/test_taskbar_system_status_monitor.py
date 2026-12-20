@@ -248,9 +248,9 @@ def test_core_reserves_tight_stable_per_value_widths():
     assert "apply_resource_monitor_width_gsettings" in core
     assert 'apply_resource_monitor_width_gsettings "$ext_dir" "$(resource_monitor_spacing_mode)"' in core
 
-    # The primary network column is placed first (leftmost), so its rarer wider
-    # readings grow toward the screen center instead of shifting the clock.
-    assert "itemsposition \"[\'eth\', \'cpu\', \'ram\', \'stats\', \'space\', \'wlan\', \'gpu\']\"" in core
+    # Network traffic occupies the rightmost slot.
+    order = "['cpu', 'ram', 'stats', 'space', 'wlan', 'gpu', 'eth']"
+    assert f'itemsposition "{order}"' in core
 
     # The reservations live in the mandatory core, not a deselectable component.
     components = (ROOT_DIR / "installer" / "components.sh").read_text(encoding="utf-8")
