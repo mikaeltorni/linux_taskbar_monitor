@@ -301,6 +301,10 @@ green.
 The core installer adds a temperature just before CPU usage when the CPU
 reaches the configured margin below its maximum junction temperature (Tjmax).
 The default margin is 5°C.
+While visible, the temperature fades from red to white over one second and
+back to red over the next second. It stays fully opaque. The pulse stops
+when the temperature is hidden and leaves the CPU percentage unchanged.
+
 For example, the [Ryzen 7 7800X3D](https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7800x3d.html)
 has an 89°C limit, so the panel can show `84° 62%`. The warning stays visible
 above the limit and disappears below the threshold. Only the displayed
