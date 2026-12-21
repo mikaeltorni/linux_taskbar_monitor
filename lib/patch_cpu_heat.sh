@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Apply to the extracted Resource Monitor tree before publication.
 set -eu
+margin=${U2TSSM_CPU_TEMP_MARGIN_C:-5}
+if [[ ! $margin =~ ^[0-9]{1,3}$ ]]; then
+  echo "U2TSSM_CPU_TEMP_MARGIN_C must be 0–999 whole degrees Celsius" >&2
+  exit 1
+fi
+
 gui="$1/panel/mainGui.js"
 if ! grep -Fq 'indicator._cpuHeat =' "$gui"; then
   grep -Fq 'indicator._cpuValue = _createValueLabel(' "$gui"
@@ -25,4 +31,10 @@ if ! grep -Fq 'indicator._refreshHeat?.()' "$refresh"; then
   sed -i '/export function refreshCpuValue(indicator) {/a\  indicator._refreshHeat?.();
   ' "$refresh"
 fi
-install -m 644 "$(dirname "$0")/cpuHeat.js" "$1/cpuHeat.js"
+# Shell does not inherit variables exported in the installer terminal.
+module=$(mktemp "$1/cpuHeat.js.XXXXXX")
+trap 'rm -f "$module"' EXIT
+sed "s/^const installedMargin = .*;/const installedMargin = $((10#$margin));/" \
+  "$(dirname "$0")/cpuHeat.js" > "$module"
+chmod 644 "$module"
+mv -f "$module" "$1/cpuHeat.js"

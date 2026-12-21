@@ -1,7 +1,10 @@
 import {installCpuHeat} from './cpuHeat.js';
 
 const local = 'AMD Ryzen 7 7800X3D 8-Core Processor';
-for (const [model, cases, critical] of [
+for (const [model, cases, critical] of ARGV[0] === "30" ? [
+    [local, [["58999", ""], ["59000", "59°"], ["58000", ""]]],
+    ["Intel", [["69999", ""], ["70000", "70°"]], "100000"],
+] : [
     [local, [['83999', ''], ['84000', '84°'], ['88750', '89°'], ['91000', '91°'],
              ['70000', ''], ['bad', ''], [null, '']]],
     ['AMD Ryzen 9 7950X3D', [['84000', '84°']]],
