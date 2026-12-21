@@ -101,34 +101,44 @@ TBM_SPACING_MODE="${TBM_SPACING_MODE:-stable}"
 # the window without re-patching.
 TBM="${TBM:-10}"
 
+# TBM_ENV_VARS - repo-owned environment variables that get an already-exists
+# notice when this installer runs.
+TBM_ENV_VARS="TBM TBM_CPU_TEMP_MARGIN_C TBM_LIVE_MS TBM_ROWS TBM_EXTENSION_ID TBM_EXTENSION_URL TBM_EXTENSION_SHA256 TBM_REFRESH_INTERVAL_MS TBM_SPACING_MODE TBM_BIN TBM_RUST_IMAGE"
+
 # tbm_env_notice VAR - Print a notice when a repo-owned environment variable is
-# already present in the user's system (current environment, shell rc files,
-# /etc/environment, or the systemd user environment) so a silent override is
-# never surprising.
+# already present in the current (exported) environment, a shell rc file, or
+# /etc/environment, so a silent override is never surprising. Sets
+# TBM_ENV_FOUND=1 when anything was found.
 tbm_env_notice() {
-  local var="$1" where value
-  if [ -n "${!var:-}" ]; then
-    printf 'Notice: %s already exists in the current environment (%s) - the installer will honor it\n' "$var" "${!var}" >&2
+  local var="$1" rc value
+  value="$(printenv "$var" 2>/dev/null || true)"
+  if [ -n "$value" ]; then
+    printf 'Notice: %s already exists in the current environment (%s) - the installer will honor it\n' "$var" "$value" >&2
+    TBM_ENV_FOUND=1
   fi
-  local rc file
   for rc in "$TARGET_HOME/.bashrc" "$TARGET_HOME/.profile" "$TARGET_HOME/.zshrc" /etc/environment; do
     if [ -f "$rc" ] && grep -qE "^[[:space:]]*(export[[:space:]]+)?$var=" "$rc"; then
       value="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$var=" "$rc" | tail -n1 | cut -d= -f2-)"
       printf 'Notice: %s already exists in %s (%s) - the installer will keep/honor the environment value\n' "$var" "$rc" "$value" >&2
+      TBM_ENV_FOUND=1
     fi
   done
-  if command -v systemctl >/dev/null 2>&1; then
-    if systemctl --user show-environment 2>/dev/null | grep -qE "^$var="; then
-      value="$(systemctl --user show-environment 2>/dev/null | grep -E "^$var=" | tail -n1 | cut -d= -f2-)"
-      printf 'Notice: %s already exists in the systemd user environment (%s) - the installer will keep/honor it\n' "$var" "$value" >&2
-    fi
-  fi
 }
-# Repo-owned environment variables honored by this installer / the patched
-# extension; surface any pre-existing definitions before they take effect.
-for var in TBM TBM_CPU_TEMP_MARGIN_C TBM_LIVE_MS TBM_ROWS TBM_EXTENSION_ID TBM_EXTENSION_URL TBM_EXTENSION_SHA256 TBM_REFRESH_INTERVAL_MS TBM_SPACING_MODE TBM_BIN TBM_RUST_IMAGE; do
+# Surface any pre-existing repo-owned definitions before they take effect;
+# when one is already present, also probe the systemd user environment once.
+TBM_ENV_FOUND=0
+for var in $TBM_ENV_VARS; do
   tbm_env_notice "$var"
 done
+if [ "$TBM_ENV_FOUND" -eq 1 ] && command -v systemctl >/dev/null 2>&1; then
+  sysenv="$(systemctl --user show-environment 2>/dev/null || true)"
+  for var in $TBM_ENV_VARS; do
+    value="$(printf '%s\n' "$sysenv" | grep -E "^$var=" | tail -n1 | cut -d= -f2- || true)"
+    if [ -n "$value" ]; then
+      printf 'Notice: %s already exists in the systemd user environment (%s) - the installer will keep/honor it\n' "$var" "$value" >&2
+    fi
+  done
+fi
 
 # Dash-to-Panel now lives in linux_configuration_setup (lib/dash_to_panel.sh),
 # which owns desktop layout/panel behavior; its EGO download settings moved with
