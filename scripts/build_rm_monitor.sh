@@ -25,7 +25,7 @@ DIST_DIR="$REPO_ROOT/dist"
 DIST_BIN="$DIST_DIR/rm-monitor"
 TARGET_BIN="$REPO_ROOT/target/release/rm-monitor"
 PRINT_ONLY=0
-RUST_IMAGE="${RM_MONITOR_RUST_IMAGE:-rust:1.99.1-bookworm}"
+RUST_IMAGE="${TBM_RUST_IMAGE:-rust:1.99.1-bookworm}"
 
 log() { printf '[build_rm_monitor] %s\n' "$*" >&2; }
 

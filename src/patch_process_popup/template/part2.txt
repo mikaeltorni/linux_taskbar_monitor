@@ -167,10 +167,10 @@ r##"    _topSampleGpu(feed = true) {
       // The popup has its own cadence, deliberately independent of the panel's
       // refresh-time setting: the bar can flick at 250 ms because it shows a
       // couple of numbers in place, while a whole re-ranked table that fast is
-      // unreadable. U2TSSM_LIVE_MS overrides the default in milliseconds
+      // unreadable. TBM_LIVE_MS overrides the default in milliseconds
       // (100–60000) and is read whenever the popup opens, so exporting it into
       // the session retunes the live column without re-patching.
-      const raw = GLib.getenv("U2TSSM_LIVE_MS");
+      const raw = GLib.getenv("TBM_LIVE_MS");
       const parsed = raw === null ? Number.NaN : Number.parseInt(raw, 10);
 
       if (Number.isFinite(parsed) && parsed >= 100 && parsed <= 60000) {
@@ -371,18 +371,18 @@ r##"    _topSampleGpu(feed = true) {
     }
 
     // Rows per section — the section's height, since the slots are built
-    // once at open time and never hidden. U2TSSM_ROWS sets it for every
-    // section; U2TSSM_ROWS_CPU and its siblings (_RAM, _DISK, _NET, _GPU,
+    // once at open time and never hidden. TBM_ROWS sets it for every
+    // section; TBM_ROWS_CPU and its siblings (_RAM, _DISK, _NET, _GPU,
     // _VRAM) override that global value for one metric, so a machine that
     // cares about network but not VRAM can say so. Both are read whenever
-    // the popup opens, like U2TSSM_LIVE_MS, so exporting them into the
+    // the popup opens, like TBM_LIVE_MS, so exporting them into the
     // session retunes the popup without re-patching.
     _topRowCount(metric) {
       const name = String(metric ?? "").toUpperCase();
       const perMetric =
-        name === "" ? null : this._topEnvRowCount(`U2TSSM_ROWS_${name}`);
+        name === "" ? null : this._topEnvRowCount(`TBM_ROWS_${name}`);
 
-      return perMetric ?? this._topEnvRowCount("U2TSSM_ROWS") ?? 5;
+      return perMetric ?? this._topEnvRowCount("TBM_ROWS") ?? 5;
     }
 
     // One row-count variable, parsed and bounds-checked (1–20). null means

@@ -59,10 +59,10 @@ sync_resource_monitor_user_schema() {
   }
 }
 
-# RESOURCE_MONITOR_EXT_DIR is published by install_resource_monitor_core so the
+# TBM_EXT_DIR is published by install_resource_monitor_core so the
 # optional patch components (gradient colors, VRAM, per-disk) can locate the
 # extracted extension after the mandatory core has installed it.
-RESOURCE_MONITOR_EXT_DIR=""
+TBM_EXT_DIR=""
 
 # resource_monitor_refresh_interval_file - Print the target user's persisted
 # refresh-interval file. The plain integer stored here is milliseconds.
@@ -72,9 +72,8 @@ resource_monitor_refresh_interval_file() {
 
 # ── Top-users rolling window (left-click popup) ─────────────────────────────
 # The popup ranks processes by what they used over a trailing window rather
-# than by an instantaneous reading. U2TSSM is this repository's name condensed
-# to its initials (Ubuntu 2404 Taskbar System Status Monitor), so
-# `U2TSSM=10 bash install.sh` means "rank by the last 10 minutes". The value is
+# than by an instantaneous reading. TBM is this repository's prefix
+# (TaskBar Monitor), so `TBM=10 bash install.sh` means "rank by the last 10 minutes". The value is
 # baked into extension.js by the patcher and re-read live from the environment
 # by the extension itself, so both paths honour the same variable.
 
@@ -84,11 +83,11 @@ resource_monitor_top_window_file() {
 }
 
 # resource_monitor_top_window_minutes - Print the configured window in minutes.
-# Prefers a persisted file when present; otherwise honors U2TSSM (default 10).
+# Prefers a persisted file when present; otherwise honors TBM (default 10).
 # Invalid values fall back to 10 so installation stays inside the 1..1440 range
 # the injected JavaScript accepts.
 resource_monitor_top_window_minutes() {
-  local value="${U2TSSM:-10}" file
+  local value="${TBM:-10}" file
   file="$(resource_monitor_top_window_file)"
   if [ -f "$file" ]; then
     value="$(tr -d '[:space:]' < "$file")"
@@ -152,10 +151,10 @@ resource_monitor_spacing_file() {
 }
 
 # resource_monitor_spacing_mode - Print the configured spacing mode.
-# Prefers a persisted file when present; otherwise honors RESOURCE_MONITOR_SPACING_MODE
+# Prefers a persisted file when present; otherwise honors TBM_SPACING_MODE
 # (or defaults to "stable"). Invalid values fall back to "stable".
 resource_monitor_spacing_mode() {
-  local value="${RESOURCE_MONITOR_SPACING_MODE:-stable}" file
+  local value="${TBM_SPACING_MODE:-stable}" file
   file="$(resource_monitor_spacing_file)"
   if [ -f "$file" ]; then
     value="$(tr -d '[:space:]' < "$file")"
@@ -268,10 +267,10 @@ resource_monitor_spacing_status() {
 
 # resource_monitor_refresh_interval_ms - Print the configured interval in ms.
 # Prefers a persisted file when present; otherwise honors
-# RESOURCE_MONITOR_REFRESH_INTERVAL_MS (default 500). Invalid values fall back
+# TBM_REFRESH_INTERVAL_MS (default 500). Invalid values fall back
 # to 500 so installation stays within the supported 100..2000 ms range.
 resource_monitor_refresh_interval_ms() {
-  local value="${RESOURCE_MONITOR_REFRESH_INTERVAL_MS:-500}" file
+  local value="${TBM_REFRESH_INTERVAL_MS:-500}" file
   file="$(resource_monitor_refresh_interval_file)"
   if [ -f "$file" ]; then
     value="$(tr -d '[:space:]' < "$file")"
@@ -359,10 +358,10 @@ resource_monitor_refresh_interval_status() {
 # Falls back to the canonical path derived from the extension id when the core
 # has not exported it yet (e.g. a patch component invoked in isolation).
 resource_monitor_ext_dir() {
-  if [ -n "$RESOURCE_MONITOR_EXT_DIR" ]; then
-    printf '%s\n' "$RESOURCE_MONITOR_EXT_DIR"
+  if [ -n "$TBM_EXT_DIR" ]; then
+    printf '%s\n' "$TBM_EXT_DIR"
   else
-    printf '%s\n' "$TARGET_HOME/.local/share/gnome-shell/extensions/$RESOURCE_MONITOR_EXTENSION_ID"
+    printf '%s\n' "$TARGET_HOME/.local/share/gnome-shell/extensions/$TBM_EXTENSION_ID"
   fi
 }
 
@@ -395,13 +394,13 @@ _rm_core_resolve_shell_version() {
 # Parameters: $1 - destination zip path. Returns: 0 when downloaded and verified, otherwise 1.
 _rm_core_download_zip() {
   local zip_file="$1"
-  curl -fL "$RESOURCE_MONITOR_EXTENSION_URL" -o "$zip_file"
-  if [ -z "$RESOURCE_MONITOR_EXTENSION_SHA256" ]; then
-    msg "ERROR: RESOURCE_MONITOR_EXTENSION_SHA256 is unset or empty; refusing to install an unverified Resource Monitor zip"
+  curl -fL "$TBM_EXTENSION_URL" -o "$zip_file"
+  if [ -z "$TBM_EXTENSION_SHA256" ]; then
+    msg "ERROR: TBM_EXTENSION_SHA256 is unset or empty; refusing to install an unverified Resource Monitor zip"
     return 1
   fi
-  printf "%s  %s\n" "$RESOURCE_MONITOR_EXTENSION_SHA256" "$zip_file" | sha256sum -c - || {
-    msg "ERROR: Resource Monitor zip SHA-256 mismatch (expected $RESOURCE_MONITOR_EXTENSION_SHA256)"
+  printf "%s  %s\n" "$TBM_EXTENSION_SHA256" "$zip_file" | sha256sum -c - || {
+    msg "ERROR: Resource Monitor zip SHA-256 mismatch (expected $TBM_EXTENSION_SHA256)"
     return 1
   }
 }
@@ -526,7 +525,7 @@ install_resource_monitor_core() {
   fi
   shell_version="$RM_CORE_SHELL_VERSION"
 
-  local ext_id="$RESOURCE_MONITOR_EXTENSION_ID"
+  local ext_id="$TBM_EXTENSION_ID"
   local ext_dir="$TARGET_HOME/.local/share/gnome-shell/extensions/$ext_id"
   local tmpdir zip_file staging
   # The patch helper runs as the desktop user even when the installer has sudo.
@@ -582,7 +581,7 @@ install_resource_monitor_core() {
   _rm_core_apply_gpu_devices "$ext_dir"
 
   enable_shell_extension "$ext_id"
-  RESOURCE_MONITOR_EXT_DIR="$ext_dir"
+  TBM_EXT_DIR="$ext_dir"
   msg "Resource Monitor core installed (refresh interval applied by rm_refresh_interval when selected)."
 }
 
@@ -633,7 +632,7 @@ patch_resource_monitor_eth_icon() {
 # VRAM) over a rolling window, instead of launching the configured task manager
 # (gnome-system-monitor). No upstream GSetting offers this, so the source patch
 # rewires the click handling to an in-panel PopupMenu and injects the sampler
-# that feeds it. The window is a repository-owned configurable (U2TSSM).
+# that feeds it. The window is a repository-owned configurable (TBM).
 patch_resource_monitor_process_popup() {
   local window
   window="$(resource_monitor_top_window_minutes)"
@@ -645,7 +644,7 @@ patch_resource_monitor_process_popup() {
     return 1
   fi
   # Persist so detect/uninstall have a component-owned signal and later runs
-  # keep the same window without re-passing U2TSSM.
+  # keep the same window without re-passing TBM.
   persist_resource_monitor_top_window_minutes "$window" || return 1
   _isc_mark_installed "rm_process_popup" || true
 }

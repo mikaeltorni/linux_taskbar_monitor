@@ -17,7 +17,7 @@ rm_ext_dir() { printf '%s\n' "$TARGET_HOME/.local/share/gnome-shell/extensions/$
 
 # Resolve the installed Resource Monitor extension's source files through the
 # same helper the patch components use, so detection matches the live core state
-# (RESOURCE_MONITOR_EXT_DIR when the core has run, the canonical path otherwise).
+# (TBM_EXT_DIR when the core has run, the canonical path otherwise).
 _rm_extension_js() { printf '%s/extension.js\n' "$(resource_monitor_ext_dir)"; }
 _rm_containers_js() { printf '%s/panel/containers.js\n' "$(resource_monitor_ext_dir)"; }
 _rm_refreshers_js() { printf '%s/services/refreshers.js\n' "$(resource_monitor_ext_dir)"; }

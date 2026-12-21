@@ -6,17 +6,17 @@
 # runs subcommands that replace the former Node/Python helpers.
 #
 # Public functions:
-#   ensure_rm_monitor_bin  — build/locate dist/rm-monitor; sets RM_MONITOR_BIN
+#   ensure_rm_monitor_bin  — build/locate dist/rm-monitor; sets TBM_BIN
 #   rm_monitor             — ensure_rm_monitor_bin then exec it with "$@"
 
-# ensure_rm_monitor_bin — Locate or build dist/rm-monitor; export RM_MONITOR_BIN.
+# ensure_rm_monitor_bin — Locate or build dist/rm-monitor; export TBM_BIN.
 #
 # Returns non-zero when the binary cannot be produced. Logs via msg when
 # available, otherwise stderr.
 ensure_rm_monitor_bin() {
   local build_script bin
   build_script="${SCRIPT_DIR:?SCRIPT_DIR unset}/scripts/build_rm_monitor.sh"
-  if [ -n "${RM_MONITOR_BIN:-}" ] && [ -x "$RM_MONITOR_BIN" ]; then
+  if [ -n "${TBM_BIN:-}" ] && [ -x "$TBM_BIN" ]; then
     return 0
   fi
   if [ ! -x "$build_script" ]; then
@@ -28,8 +28,8 @@ ensure_rm_monitor_bin() {
     return 1
   fi
   bin="$(bash "$build_script" --print)" || return 1
-  RM_MONITOR_BIN="$bin"
-  export RM_MONITOR_BIN
+  TBM_BIN="$bin"
+  export TBM_BIN
 }
 
 # rm_monitor — Run the rm-monitor CLI with the given arguments as the target user.
@@ -41,11 +41,11 @@ rm_monitor() {
   ensure_rm_monitor_bin || return 1
   if declare -F run_as_target >/dev/null 2>&1; then
     if [ "${CURRENT+set}" = set ]; then
-      run_as_target env "CURRENT=$CURRENT" "$RM_MONITOR_BIN" "$@"
+      run_as_target env "CURRENT=$CURRENT" "$TBM_BIN" "$@"
     else
-      run_as_target "$RM_MONITOR_BIN" "$@"
+      run_as_target "$TBM_BIN" "$@"
     fi
   else
-    "$RM_MONITOR_BIN" "$@"
+    "$TBM_BIN" "$@"
   fi
 }

@@ -120,7 +120,7 @@ enum Command {
     /// Make left-click open a popup listing the top process users of each metric.
     PatchProcessPopup {
         /// Trailing window, in minutes, the popup ranks processes over.
-        /// Overridden live by the `U2TSSM` environment variable.
+        /// Overridden live by the `TBM` environment variable.
         #[arg(long, value_name = "MINUTES", default_value_t = patch_process_popup::DEFAULT_WINDOW_MINUTES)]
         window_minutes: u32,
         /// Path to the extension's extension.js.

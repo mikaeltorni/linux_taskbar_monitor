@@ -105,7 +105,7 @@ def test_panel_spacing_is_exposed_as_nested_installer_configuration():
     assert "apply_resource_monitor_spacing_mode" in lib
     assert "resource_monitor_spacing_mode" in lib
     # The persisted file and env override seed the compact choice.
-    assert "RESOURCE_MONITOR_SPACING_MODE:-stable" in install
+    assert "TBM_SPACING_MODE:-stable" in install
     assert "resource_monitor_spacing_file" in lib
 
 
@@ -113,7 +113,7 @@ def test_refresh_interval_configurator_has_requested_bounds_and_default():
     """The editable field uses milliseconds and rejects values outside 100..2000."""
     source = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text()
 
-    assert 'RESOURCE_MONITOR_REFRESH_INTERVAL_MS:-500' in source
+    assert 'TBM_REFRESH_INTERVAL_MS:-500' in source
     assert "value < 100 || value > 2000" in source
     assert 'read -r -e -i "$current"' in source
     assert 'printf \'%s ms\\n\'' in source
@@ -124,7 +124,7 @@ def test_refresh_interval_persistence_validates_boundaries(tmp_path):
     script = f'''set -euo pipefail
 TARGET_HOME="$HOME"
 SCRIPT_DIR="{ROOT_DIR}"
-RESOURCE_MONITOR_REFRESH_INTERVAL_MS=500
+TBM_REFRESH_INTERVAL_MS=500
 msg() {{ :; }}
 run_as_target() {{ "$@"; }}
 source "{ROOT_DIR / 'lib' / 'gnome_extensions.sh'}"
@@ -147,7 +147,7 @@ def test_spacing_mode_persistence_validates_values(tmp_path):
     script = f'''set -euo pipefail
 TARGET_HOME="$HOME"
 SCRIPT_DIR="{ROOT_DIR}"
-RESOURCE_MONITOR_SPACING_MODE=stable
+TBM_SPACING_MODE=stable
 msg() {{ :; }}
 run_as_target() {{ "$@"; }}
 source "{ROOT_DIR / 'lib' / 'gnome_extensions.sh'}"
@@ -200,7 +200,7 @@ def test_install_runs_core_before_component_selection():
     install = (ROOT_DIR / "install.sh").read_text(encoding="utf-8")
 
     assert "install_resource_monitor_core" in install
-    assert "RESOURCE_MONITOR_REFRESH_INTERVAL_MS" in install
+    assert "TBM_REFRESH_INTERVAL_MS" in install
     # Core runs before the final (unconditional) component selection call.
     assert install.index("install_resource_monitor_core") < install.rindex(
         'component_main "$@"'
@@ -350,23 +350,23 @@ def test_installer_apt_installs_runtime_deps():
     # Zip integrity verification is MANDATORY: an unset/empty pin must
     # hard-fail (fail closed), never warn-and-skip.
     assert "skipping zip integrity check" not in core
-    assert "RESOURCE_MONITOR_EXTENSION_SHA256 is unset or empty" in core
+    assert "TBM_EXTENSION_SHA256 is unset or empty" in core
     assert "refusing to install an unverified Resource Monitor zip" in core
     assert "sha256sum -c -" in core
     assert "SHA-256 mismatch" in core
     # The pinned default hash stays in install.sh as a plain constant and cannot
     # be emptied silently.
     assert (
-        'RESOURCE_MONITOR_DEFAULT_EXTENSION_SHA256="761f422933ed8e76b0c4653ae7bce5862902920cb7e9f4de2cec23b899d6d170"'
+        'TBM_DEFAULT_EXTENSION_SHA256="761f422933ed8e76b0c4653ae7bce5862902920cb7e9f4de2cec23b899d6d170"'
         in install
     )
     # Pair rule: pinned URL/ID defaults are plain constants and a URL/ID override
     # without a matching SHA256 override fails closed.
     assert (
-        'RESOURCE_MONITOR_DEFAULT_EXTENSION_URL="https://extensions.gnome.org/extension-data/Resource_MonitorOry0n.v27.shell-extension.zip"'
+        'TBM_DEFAULT_EXTENSION_URL="https://extensions.gnome.org/extension-data/Resource_MonitorOry0n.v27.shell-extension.zip"'
         in install
     )
-    assert 'RESOURCE_MONITOR_DEFAULT_EXTENSION_ID="Resource_Monitor@Ory0n"' in install
+    assert 'TBM_DEFAULT_EXTENSION_ID="Resource_Monitor@Ory0n"' in install
     assert "not set to a matching override" in install
 
 
@@ -392,7 +392,7 @@ def test_unpaired_resource_monitor_overrides_fail_closed():
             "PATH": str(bin_dir) + ":" + os.environ.get("PATH", ""),
         }
         # Lone URL override: refused before any download, even for --list-components.
-        env = dict(base_env, RESOURCE_MONITOR_EXTENSION_URL="https://evil.example/rm.zip")
+        env = dict(base_env, TBM_EXTENSION_URL="https://evil.example/rm.zip")
         result = subprocess.run(
             ["bash", str(ROOT_DIR / "install.sh"), "--list-components"],
             cwd=ROOT_DIR, env=env, capture_output=True, text=True, check=False, timeout=60,
@@ -400,7 +400,7 @@ def test_unpaired_resource_monitor_overrides_fail_closed():
         assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)
         assert "not set to a matching override" in result.stderr, result.stderr
         # Lone ID override: refused too.
-        env = dict(base_env, RESOURCE_MONITOR_EXTENSION_ID="Evil@evil.example")
+        env = dict(base_env, TBM_EXTENSION_ID="Evil@evil.example")
         result = subprocess.run(
             ["bash", str(ROOT_DIR / "install.sh"), "--list-components"],
             cwd=ROOT_DIR, env=env, capture_output=True, text=True, check=False, timeout=60,
@@ -410,8 +410,8 @@ def test_unpaired_resource_monitor_overrides_fail_closed():
         # Paired URL + SHA256 override: the pair rule does not fire and listing works.
         env = dict(
             base_env,
-            RESOURCE_MONITOR_EXTENSION_URL="https://example.invalid/rm.zip",
-            RESOURCE_MONITOR_EXTENSION_SHA256="0" * 64,
+            TBM_EXTENSION_URL="https://example.invalid/rm.zip",
+            TBM_EXTENSION_SHA256="0" * 64,
         )
         result = subprocess.run(
             ["bash", str(ROOT_DIR / "install.sh"), "--list-components"],
@@ -422,9 +422,9 @@ def test_unpaired_resource_monitor_overrides_fail_closed():
         assert "\t" in result.stdout, result.stdout
         # Default environment: no pair-rule refusal.
         env = dict(base_env)
-        env.pop("RESOURCE_MONITOR_EXTENSION_URL", None)
-        env.pop("RESOURCE_MONITOR_EXTENSION_ID", None)
-        env.pop("RESOURCE_MONITOR_EXTENSION_SHA256", None)
+        env.pop("TBM_EXTENSION_URL", None)
+        env.pop("TBM_EXTENSION_ID", None)
+        env.pop("TBM_EXTENSION_SHA256", None)
         result = subprocess.run(
             ["bash", str(ROOT_DIR / "install.sh"), "--list-components"],
             cwd=ROOT_DIR, env=env, capture_output=True, text=True, check=False, timeout=60,
@@ -602,17 +602,17 @@ def test_panel_spacing_manifest_section_is_empty():
 
 
 def test_top_users_window_is_a_persisted_configurable_component():
-    """U2TSSM seeds the window, the repo persists it, and the component exposes it."""
+    """TBM seeds the window, the repo persists it, and the component exposes it."""
     core = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
     installer = (ROOT_DIR / "install.sh").read_text(encoding="utf-8")
     components = (ROOT_DIR / "installer" / "components.sh").read_text(encoding="utf-8")
 
     # The env var seeds a clean install and defaults to a 10 minute window.
-    assert 'U2TSSM="${U2TSSM:-10}"' in installer
-    assert 'value="${U2TSSM:-10}"' in core
+    assert 'TBM="${TBM:-10}"' in installer
+    assert 'value="${TBM:-10}"' in core
 
     # A persisted file outranks the env var so re-running install.sh without
-    # re-exporting U2TSSM keeps the window the user configured.
+    # re-exporting TBM keeps the window the user configured.
     assert "top-users-window-minutes" in core
     assert "resource_monitor_top_window_file" in core
     for fn in (
@@ -652,9 +652,9 @@ def test_top_users_popup_covers_every_panel_metric():
         assert label in popup, f"popup must have a {label} section"
 
     # The window is injected, not hard-coded, and the extension re-reads it from
-    # the environment so exporting U2TSSM changes the window without a repatch.
+    # the environment so exporting TBM changes the window without a repatch.
     assert "WINDOW_PLACEHOLDER" in popup
-    assert "U2TSSM" in popup
+    assert "TBM" in popup
     assert "MAX_WINDOW_MINUTES" in popup
 
 

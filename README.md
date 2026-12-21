@@ -209,23 +209,34 @@ installer sets `gpumemoryunit` to numeric itself after configure.
 
 ## Configuration
 
-Environment overrides (the CPU margin applies on each install, other defaults apply when no persisted file exists yet):
+## Environment variables
 
-| Variable | Purpose |
-|---|---|
-| `RESOURCE_MONITOR_EXTENSION_ID` | Extension UUID (default `Resource_Monitor@Ory0n`) |
-| `RESOURCE_MONITOR_EXTENSION_URL` | EGO zip URL |
-| `RESOURCE_MONITOR_EXTENSION_SHA256` | Zip checksum |
-| `RESOURCE_MONITOR_SPACING_MODE` | `stable` or `compact` (seed; file wins if present) |
-| `RESOURCE_MONITOR_REFRESH_INTERVAL_MS` | 100–2000 (default 500; file wins if present) |
-| `RESOURCE_MONITOR_SPACING_MODE` | `stable` or `compact` (already in the table above) |
-| `RESOURCE_MONITOR_EXT_DIR` | Installed extension directory override |
-| `U2TSSM` | Top-users popup window in minutes, 1–1440 (default 10) |
-| `U2TSSM_CPU_TEMP_MARGIN_C` | CPU warning margin below Tjmax in whole °C (0–999, default 5) |
-| `U2TSSM_LIVE_MS` | Popup live-refresh interval, 100–60000 ms (default 1000) |
-| `U2TSSM_ROWS` | Popup row count (default 5; per-section `U2TSSM_ROWS_{CPU,RAM,DISK,NET,GPU,VRAM}`) |
-| `RM_MONITOR_RUST_IMAGE` | Container image for builds (default `rust:1.99.1-bookworm`) |
-| `CARGO_TARGET_DIR` | Cargo build directory override |
+All environment variables owned by this repository use the `TBM_` prefix
+(`TBM` = TaskBar Monitor). The CPU margin applies on each install; the other
+installer seeds apply only when no persisted file exists yet under
+`~/.config/taskbar-system-status-monitor/` (the persisted file wins).
+`install.sh` prints a notice when any of these is already set in the current
+environment, a shell rc file, `/etc/environment`, or the systemd user
+environment.
+
+| Variable | Meaning | Default | Read / written |
+|---|---|---|---|
+| `TBM` | Top-users popup rolling window in minutes (1–1440) | `10` | read by `install.sh` and `lib/gnome_extensions.sh` (seed), and live by the patched extension popup; persisted to `~/.config/taskbar-system-status-monitor/top-users-window-minutes` |
+| `TBM_CPU_TEMP_MARGIN_C` | CPU warning margin below Tjmax in whole °C (0–999) | `5` | read by `lib/patch_cpu_heat.sh` and `lib/cpuHeat.js` on each install |
+| `TBM_LIVE_MS` | Popup live-refresh interval in ms (100–60000) | `1000` | read live by the patched extension popup (`src/patch_process_popup/template/part2.txt`) |
+| `TBM_ROWS` | Popup rows per section (1–20) | `5` | read live by the patched extension popup (`TBM_ROWS_${section}` per-metric overrides: `TBM_ROWS_CPU`, `TBM_ROWS_RAM`, `TBM_ROWS_DISK`, `TBM_ROWS_NET`, `TBM_ROWS_GPU`, `TBM_ROWS_VRAM`) |
+| `TBM_EXTENSION_ID` | Resource Monitor extension UUID | `Resource_Monitor@Ory0n` | read by `install.sh` and `src/configure.rs` |
+| `TBM_EXTENSION_URL` | EGO zip URL for the extension | pinned v27 URL | read by `install.sh` / `lib/gnome_extensions.sh` |
+| `TBM_EXTENSION_SHA256` | SHA-256 pin for the extension zip (mandatory; override must pair with URL/ID override) | pinned v27 checksum | read by `install.sh` / `lib/gnome_extensions.sh` |
+| `TBM_REFRESH_INTERVAL_MS` | Panel refresh interval in ms (100–2000) | `500` | read by `install.sh` / `lib/gnome_extensions.sh`; persisted to `~/.config/taskbar-system-status-monitor/refresh-interval-ms` |
+| `TBM_SPACING_MODE` | Panel spacing mode, `stable` or `compact` | `stable` | read by `install.sh` / `lib/gnome_extensions.sh`; persisted to `~/.config/taskbar-system-status-monitor/panel-spacing-mode` |
+| `TBM_EXT_DIR` | Installed extension directory (published by `install_resource_monitor_core` for the patch components) | extension path under `~/.local/share/gnome-shell/extensions/` | set/read by `lib/gnome_extensions.sh` |
+| `TBM_BIN` | Prebuilt `rm-monitor` binary path | built `dist/rm-monitor` | read by `lib/rm_monitor_bin.sh` |
+| `TBM_RUST_IMAGE` | Container image for the build fallback | `rust:1.99.1-bookworm` | read by `scripts/build_rm_monitor.sh` |
+
+Generic system variables (`PATH`, `HOME`, `XDG_*`, …) and toolchain variables
+(`CARGO_TARGET_DIR`, `CARGO_HOME`, `RUSTUP_HOME`) are not owned by this
+repository and keep their standard names.
 
 ### `rm-monitor` positional arguments and flags
 
@@ -281,7 +292,7 @@ Every Resource Monitor value label is right-aligned and given a tight reserved
 pixel width in **stable** mode so the panel does not jump when digit counts
 change. **Compact** mode drops those widths for a narrower indicator. Choose
 the mode via the installer's `rm_panel_spacing` component (or
-`RESOURCE_MONITOR_SPACING_MODE` / the persisted file under
+`TBM_SPACING_MODE` / the persisted file under
 `~/.config/taskbar-system-status-monitor/`).
 
 The five upstream `*width` GSettings keys are applied by the mandatory core
@@ -315,7 +326,7 @@ Set the margin when installing. A 30°C margin starts the warning at 59°C
 on the 7800X3D.
 
 ```bash
-U2TSSM_CPU_TEMP_MARGIN_C=30 bash install.sh
+TBM_CPU_TEMP_MARGIN_C=30 bash install.sh
 ```
 
 The installer saves the margin in the extension until the next install.
@@ -454,23 +465,23 @@ and the Network section holds its space instead of collapsing and dragging
 every section below it up the screen. A section with nothing running at all
 says `No activity.` in its first row.
 
-`U2TSSM_ROWS` changes how many rows every section gets (1–20), and a
+`TBM_ROWS` changes how many rows every section gets (1–20), and a
 per-metric variable overrides it for one section:
 
 | Variable | Section |
 |---|---|
-| `U2TSSM_ROWS` | all sections, unless overridden below |
-| `U2TSSM_ROWS_CPU` | CPU |
-| `U2TSSM_ROWS_RAM` | RAM |
-| `U2TSSM_ROWS_DISK` | Disk usage |
-| `U2TSSM_ROWS_NET` | Network |
-| `U2TSSM_ROWS_GPU` | GPU usage |
-| `U2TSSM_ROWS_VRAM` | GPU VRAM |
+| `TBM_ROWS` | all sections, unless overridden below |
+| `TBM_ROWS_CPU` | CPU |
+| `TBM_ROWS_RAM` | RAM |
+| `TBM_ROWS_DISK` | Disk usage |
+| `TBM_ROWS_NET` | Network |
+| `TBM_ROWS_GPU` | GPU usage |
+| `TBM_ROWS_VRAM` | GPU VRAM |
 
-Setting `U2TSSM_ROWS=10 U2TSSM_ROWS_VRAM=2` gives every section ten rows and
+Setting `TBM_ROWS=10 TBM_ROWS_VRAM=2` gives every section ten rows and
 the VRAM section two.
 
-Like `U2TSSM_LIVE_MS` these are read whenever the popup opens, so exporting
+Like `TBM_LIVE_MS` these are read whenever the popup opens, so exporting
 them into the desktop session retunes the next popup without re-patching. An
 unset, empty, unparsable or out-of-range value falls back to the global value
 and then to 5, so a typo can never produce a section with no rows in it.
@@ -485,17 +496,16 @@ the live tick.
 
 The popup ticks at its own rate, on purpose: the bar shows two numbers in
 place and can flick along at its `refreshtime`, while a whole re-ranked table
-at that speed is unreadable. `U2TSSM_LIVE_MS` sets the popup's live-column
-interval in milliseconds (100–60000, default 1000). Like `U2TSSM` it is read
+at that speed is unreadable. `TBM_LIVE_MS` sets the popup's live-column
+interval in milliseconds (100–60000, default 1000). Like `TBM` it is read
 live — exporting it into the desktop session retunes the next popup without
 re-patching — and it never touches how fast the bar itself refreshes.
 
-`U2TSSM` is this repository's name condensed to its initials (**U**buntu
-**2**404 **T**askbar **S**ystem **S**tatus **M**onitor) and carries the
-window in minutes (1–1440):
+`TBM` is this repository's short prefix (**T**ask**B**ar **M**onitor) and
+carries the window in minutes (1–1440):
 
 ```sh
-U2TSSM=120 bash install.sh          # seed a clean install with 2 hours
+TBM=120 bash install.sh          # seed a clean install with 2 hours
 bash install.sh --configure-component rm_process_popup   # typeable prompt
 ```
 
@@ -503,7 +513,7 @@ The selection is persisted to
 `~/.config/taskbar-system-status-monitor/top-users-window-minutes`, so later
 runs keep it without re-passing the variable. The value is baked into
 `extension.js` and also re-read live from the environment, so exporting
-`U2TSSM` into the desktop session changes the window without re-patching.
+`TBM` into the desktop session changes the window without re-patching.
 Sampling is bounded: the popup keeps per-minute buckets, so a long window
 costs memory proportional to the window, not to uptime.
 
