@@ -209,7 +209,7 @@ installer sets `gpumemoryunit` to numeric itself after configure.
 
 ## Configuration
 
-Environment overrides (used when no persisted file exists yet):
+Environment overrides (the CPU margin applies on each install, other defaults apply when no persisted file exists yet):
 
 | Variable | Purpose |
 |---|---|
@@ -221,6 +221,7 @@ Environment overrides (used when no persisted file exists yet):
 | `RESOURCE_MONITOR_SPACING_MODE` | `stable` or `compact` (already in the table above) |
 | `RESOURCE_MONITOR_EXT_DIR` | Installed extension directory override |
 | `U2TSSM` | Top-users popup window in minutes, 1–1440 (default 10) |
+| `U2TSSM_CPU_TEMP_MARGIN_C` | CPU warning margin below Tjmax in whole °C (0–999, default 5) |
 | `U2TSSM_LIVE_MS` | Popup live-refresh interval, 100–60000 ms (default 1000) |
 | `U2TSSM_ROWS` | Popup row count (default 5; per-section `U2TSSM_ROWS_{CPU,RAM,DISK,NET,GPU,VRAM}`) |
 | `RM_MONITOR_RUST_IMAGE` | Container image for builds (default `rust:1.99.1-bookworm`) |
@@ -298,12 +299,24 @@ green.
 ### CPU temperature warning
 
 The core installer adds a temperature just before CPU usage when the CPU
-reaches five degrees below its maximum junction temperature (Tjmax).
+reaches the configured margin below its maximum junction temperature (Tjmax).
+The default margin is 5°C.
 For example, the [Ryzen 7 7800X3D](https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7800x3d.html)
 has an 89°C limit, so the panel can show `84° 62%`. The warning stays visible
 above the limit and disappears below the threshold. Only the displayed
 temperature is rounded. Leave the separate upstream temperature display off
 to avoid a second reading.
+
+Set the margin when installing. A 30°C margin starts the warning at 59°C
+on the 7800X3D.
+
+```bash
+U2TSSM_CPU_TEMP_MARGIN_C=30 bash install.sh
+```
+
+The installer saves the margin in the extension until the next install.
+A valid value in GNOME Shell’s own environment takes precedence at startup.
+Exporting it in a terminal alone has no effect on a running panel.
 
 Intel systems use the [Linux coretemp driver](https://docs.kernel.org/hwmon/coretemp.html)
 and the `tempN_crit` limit for Package id 0. For AMD, the installer uses
