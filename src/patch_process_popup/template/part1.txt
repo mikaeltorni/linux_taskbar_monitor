@@ -55,14 +55,14 @@ r##"    // ── Process popup: top resource users per metric over a rolling wi
     }
 
     // ── Rolling window configuration ─────────────────────────────────────
-    // U2TSSM is this repository's name condensed to its initials (Ubuntu 2404
+    // TBM is this repository's name condensed to its initials (Ubuntu 2404
     // Taskbar System Status Monitor). It is read live, so exporting it into
     // the session changes the window without re-patching; the baked-in default
     // below is written at install time by
     // `rm-monitor patch-process-popup --window-minutes N`.
     _topUsersWindowMinutes() {
       const patchedMinutes = __TOP_WINDOW_MINUTES__;
-      const raw = GLib.getenv("U2TSSM");
+      const raw = GLib.getenv("TBM");
       const parsed = raw === null ? Number.NaN : Number.parseInt(raw, 10);
 
       if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 1440) {

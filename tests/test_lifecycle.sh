@@ -14,7 +14,7 @@ trap 'rm -rf "$TARGET_HOME"' EXIT
 
 # resource_monitor_ext_dir / _rm_ext_* helpers live in gnome_extensions.sh and
 # lifecycle.sh; source both so the detect functions resolve the extension paths.
-RESOURCE_MONITOR_EXTENSION_ID="Resource_Monitor@Ory0n"
+TBM_EXTENSION_ID="Resource_Monitor@Ory0n"
 SCRIPT_DIR="$ROOT_DIR"
 msg() { :; }
 source "$ROOT_DIR/lib/gnome_extensions.sh"
@@ -25,7 +25,7 @@ fail() {
   exit 1
 }
 
-EXT_DIR="$TARGET_HOME/.local/share/gnome-shell/extensions/$RESOURCE_MONITOR_EXTENSION_ID"
+EXT_DIR="$TARGET_HOME/.local/share/gnome-shell/extensions/$TBM_EXTENSION_ID"
 mkdir -p "$EXT_DIR/panel" "$EXT_DIR/services"
 
 # run_as_target: detect functions only read files, so dispatch plain commands.
@@ -81,24 +81,24 @@ DISK_MARKER='Space separator between disk-space activity percent and its unit (s
 GPU_MARKER='VRAM value (0-99 GB, 2 digits) gets its own tighter reserved'
 COMPACT_MARKER='Resource Monitor panel spacing: compact (no reserved widths)'
 printf '%s\n' "$DISK_MARKER" >"$EXT_DIR/panel/containers.js"
-RESOURCE_MONITOR_SPACING_MODE=stable detect_rm_panel_spacing || fail "detect_rm_panel_spacing should report installed via disk marker"
+TBM_SPACING_MODE=stable detect_rm_panel_spacing || fail "detect_rm_panel_spacing should report installed via disk marker"
 rm -f "$EXT_DIR/panel/containers.js"
-RESOURCE_MONITOR_SPACING_MODE=compact detect_rm_panel_spacing && fail "detect_rm_panel_spacing should reject a missing containers.js"
+TBM_SPACING_MODE=compact detect_rm_panel_spacing && fail "detect_rm_panel_spacing should reject a missing containers.js"
 printf '%s\n' "$DISK_MARKER" >"$EXT_DIR/panel/containers.js"
-RESOURCE_MONITOR_SPACING_MODE=stable detect_rm_panel_spacing || fail "detect_rm_panel_spacing should still detect the disk marker in stable mode"
-RESOURCE_MONITOR_SPACING_MODE=compact detect_rm_panel_spacing && fail "detect_rm_panel_spacing must treat a present disk marker as NOT installed in compact mode"
+TBM_SPACING_MODE=stable detect_rm_panel_spacing || fail "detect_rm_panel_spacing should still detect the disk marker in stable mode"
+TBM_SPACING_MODE=compact detect_rm_panel_spacing && fail "detect_rm_panel_spacing must treat a present disk marker as NOT installed in compact mode"
 # GPU-only stable (soft-skip disk path when rm_per_disk was not selected).
 printf '%s\n' "$GPU_MARKER" >"$EXT_DIR/panel/containers.js"
-RESOURCE_MONITOR_SPACING_MODE=stable detect_rm_panel_spacing || fail "detect_rm_panel_spacing should report installed via GPU marker alone"
-RESOURCE_MONITOR_SPACING_MODE=compact detect_rm_panel_spacing && fail "detect_rm_panel_spacing must treat a present GPU marker as NOT installed in compact mode"
+TBM_SPACING_MODE=stable detect_rm_panel_spacing || fail "detect_rm_panel_spacing should report installed via GPU marker alone"
+TBM_SPACING_MODE=compact detect_rm_panel_spacing && fail "detect_rm_panel_spacing must treat a present GPU marker as NOT installed in compact mode"
 # Marker-free upstream must NOT count as compact (false-positive fix).
 printf '// no stable-width markers\n' >"$EXT_DIR/panel/containers.js"
-RESOURCE_MONITOR_SPACING_MODE=compact detect_rm_panel_spacing && fail "detect_rm_panel_spacing must reject marker-free containers in compact mode"
-RESOURCE_MONITOR_SPACING_MODE=stable detect_rm_panel_spacing && fail "detect_rm_panel_spacing must reject marker-free containers in stable mode"
+TBM_SPACING_MODE=compact detect_rm_panel_spacing && fail "detect_rm_panel_spacing must reject marker-free containers in compact mode"
+TBM_SPACING_MODE=stable detect_rm_panel_spacing && fail "detect_rm_panel_spacing must reject marker-free containers in stable mode"
 # Positive compact marker with no stable markers => installed.
 printf '// Resource Monitor panel spacing: compact (no reserved widths)\n' >"$EXT_DIR/panel/containers.js"
-RESOURCE_MONITOR_SPACING_MODE=compact detect_rm_panel_spacing || fail "detect_rm_panel_spacing should report compact when compact marker is present"
-RESOURCE_MONITOR_SPACING_MODE=stable detect_rm_panel_spacing && fail "detect_rm_panel_spacing must reject compact marker in stable mode"
+TBM_SPACING_MODE=compact detect_rm_panel_spacing || fail "detect_rm_panel_spacing should report compact when compact marker is present"
+TBM_SPACING_MODE=stable detect_rm_panel_spacing && fail "detect_rm_panel_spacing must reject compact marker in stable mode"
 
 # --- Window rules requires a real extension tree (metadata.json) ------------
 mkdir -p "$TARGET_HOME/.local/share/gnome-shell/extensions/app-rules@local"
@@ -128,10 +128,10 @@ ext_gsettings() {
   fi
   return 1
 }
-STUB_REFRESHTIME=0.500 RESOURCE_MONITOR_REFRESH_INTERVAL_MS=500 \
+STUB_REFRESHTIME=0.500 TBM_REFRESH_INTERVAL_MS=500 \
   detect_rm_refresh_interval || fail "detect_rm_refresh_interval should match 500 ms -> 0.500 s"
 # gsettings often prints `0.5` for the same double; string equality must not fail.
-STUB_REFRESHTIME=0.5 RESOURCE_MONITOR_REFRESH_INTERVAL_MS=500 \
+STUB_REFRESHTIME=0.5 TBM_REFRESH_INTERVAL_MS=500 \
   detect_rm_refresh_interval || fail "detect_rm_refresh_interval should treat 0.5 and 0.500 as equal"
 # Persist file wins over ENV, so rewrite the file to force a schema mismatch.
 printf '1000\n' >"$TARGET_HOME/.config/taskbar-system-status-monitor/refresh-interval-ms"
@@ -140,7 +140,7 @@ STUB_REFRESHTIME=0.500 \
 printf '500\n' >"$TARGET_HOME/.config/taskbar-system-status-monitor/refresh-interval-ms"
 # Schema match alone is not enough when the component persist file is absent.
 rm -f "$TARGET_HOME/.config/taskbar-system-status-monitor/refresh-interval-ms"
-STUB_REFRESHTIME=0.500 RESOURCE_MONITOR_REFRESH_INTERVAL_MS=500 \
+STUB_REFRESHTIME=0.500 TBM_REFRESH_INTERVAL_MS=500 \
   detect_rm_refresh_interval && fail "detect_rm_refresh_interval should reject when persist file is missing"
 printf '500\n' >"$TARGET_HOME/.config/taskbar-system-status-monitor/refresh-interval-ms"
 rm -rf "$EXT_DIR/schemas"

@@ -30,7 +30,7 @@ pub(crate) const CLICK_MANAGER_ANCHOR: &str = "    _clickManager(actor, event) {
 /// Default rolling window, in minutes, baked into a fresh patch.
 pub const DEFAULT_WINDOW_MINUTES: u32 = 10;
 
-/// Largest window the injected JavaScript accepts, mirrored by the `U2TSSM`
+/// Largest window the injected JavaScript accepts, mirrored by the `TBM`
 /// bounds check inside [`METHODS_TEMPLATE`] so both reject the same values.
 pub const MAX_WINDOW_MINUTES: u32 = 1440;
 

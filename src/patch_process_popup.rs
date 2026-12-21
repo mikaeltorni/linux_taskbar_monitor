@@ -18,10 +18,10 @@
 //!    exists before the first click and no GLib source outlives the extension.
 //!
 //! The window is baked in by `--window-minutes` and can be overridden live by
-//! the `U2TSSM` environment variable (this repository's initials), so
-//! `U2TSSM=10` means "rank by the last 10 minutes". The open popup's own
+//! the `TBM` environment variable (this repository's initials), so
+//! `TBM=10` means "rank by the last 10 minutes". The open popup's own
 //! live-column tick rate is a separate setting — 1000 ms by default, overridden
-//! by `U2TSSM_LIVE_MS` — and never changes how fast the panel bar refreshes.
+//! by `TBM_LIVE_MS` — and never changes how fast the panel bar refreshes.
 //!
 //! `vfunc_event` is the single toggle owner on purpose. `PanelMenu.Button`
 //! toggles `this.menu` for every `BUTTON_PRESS` before the `button-press-event`

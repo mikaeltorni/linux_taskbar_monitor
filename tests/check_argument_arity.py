@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as directory:
         path.write_text('#!/bin/bash\n'+body+'\n')
         path.chmod(0o755)
     env = dict(os.environ, HOME=str(home), TEST_HOME=str(home), TEST_EFFECTS=str(effects),
-               PATH=str(tools)+':'+os.environ['PATH'], RM_MONITOR_BIN=str(tools/'rm-helper'),
+               PATH=str(tools)+':'+os.environ['PATH'], TBM_BIN=str(tools/'rm-helper'),
                XDG_STATE_HOME=str(home/'state'), XDG_CACHE_HOME=str(home/'cache'))
     invalid = (['--default', '--unknown'], ['--all', 'unexpected'],
                ['--select', 'rm_vram', '--unknown'], ['--select=rm_vram', 'unexpected'],

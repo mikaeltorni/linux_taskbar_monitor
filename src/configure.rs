@@ -14,7 +14,7 @@ use crate::settings::{apply_settings, build_gsettings_args, Device, DisplayMode}
 /// Resource Monitor GSettings schema ID.
 const SCHEMA: &str = "org.gnome.shell.extensions.resource-monitor";
 
-/// Default extension UUID when `RESOURCE_MONITOR_EXTENSION_ID` is unset.
+/// Default extension UUID when `TBM_EXTENSION_ID` is unset.
 const DEFAULT_EXTENSION_ID: &str = "Resource_Monitor@Ory0n";
 
 /// Resolve the extension schema directory under `home` for `extension_id`.
@@ -53,10 +53,10 @@ fn candidate_homes() -> Vec<PathBuf> {
 
 /// Auto-detect the compiled schema directory of the installed extension.
 ///
-/// Honors `RESOURCE_MONITOR_EXTENSION_ID` (same env the installer uses). Returns
+/// Honors `TBM_EXTENSION_ID` (same env the installer uses). Returns
 /// the first existing schemas directory under the candidate homes, or `None`.
 fn auto_detect_schema_dir() -> Option<PathBuf> {
-    let extension_id = std::env::var("RESOURCE_MONITOR_EXTENSION_ID")
+    let extension_id = std::env::var("TBM_EXTENSION_ID")
         .ok()
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| DEFAULT_EXTENSION_ID.to_string());

@@ -61,46 +61,74 @@ SESSION_TYPE="${SESSION_TYPE:-unknown}"
 # ── Resource Monitor extension settings ───────────────────────────────────────
 # Pinned v27 EGO defaults as plain constants (never read from the environment,
 # so no env override can weaken them). Pair rule, checked right below: a
-# RESOURCE_MONITOR_EXTENSION_URL or RESOURCE_MONITOR_EXTENSION_ID override that
+# TBM_EXTENSION_URL or TBM_EXTENSION_ID override that
 # differs from the pinned default requires a matching
-# RESOURCE_MONITOR_EXTENSION_SHA256 override too, else the installer fails
+# TBM_EXTENSION_SHA256 override too, else the installer fails
 # closed before anything is downloaded.
-RESOURCE_MONITOR_DEFAULT_EXTENSION_ID="Resource_Monitor@Ory0n"
-RESOURCE_MONITOR_DEFAULT_EXTENSION_URL="https://extensions.gnome.org/extension-data/Resource_MonitorOry0n.v27.shell-extension.zip"
-RESOURCE_MONITOR_DEFAULT_EXTENSION_SHA256="761f422933ed8e76b0c4653ae7bce5862902920cb7e9f4de2cec23b899d6d170"
-RESOURCE_MONITOR_EXTENSION_ID="${RESOURCE_MONITOR_EXTENSION_ID:-$RESOURCE_MONITOR_DEFAULT_EXTENSION_ID}"
-RESOURCE_MONITOR_EXTENSION_URL="${RESOURCE_MONITOR_EXTENSION_URL:-$RESOURCE_MONITOR_DEFAULT_EXTENSION_URL}"
-RESOURCE_MONITOR_EXTENSION_SHA256="${RESOURCE_MONITOR_EXTENSION_SHA256:-$RESOURCE_MONITOR_DEFAULT_EXTENSION_SHA256}"
+TBM_DEFAULT_EXTENSION_ID="Resource_Monitor@Ory0n"
+TBM_DEFAULT_EXTENSION_URL="https://extensions.gnome.org/extension-data/Resource_MonitorOry0n.v27.shell-extension.zip"
+TBM_DEFAULT_EXTENSION_SHA256="761f422933ed8e76b0c4653ae7bce5862902920cb7e9f4de2cec23b899d6d170"
+TBM_EXTENSION_ID="${TBM_EXTENSION_ID:-$TBM_DEFAULT_EXTENSION_ID}"
+TBM_EXTENSION_URL="${TBM_EXTENSION_URL:-$TBM_DEFAULT_EXTENSION_URL}"
+TBM_EXTENSION_SHA256="${TBM_EXTENSION_SHA256:-$TBM_DEFAULT_EXTENSION_SHA256}"
 # Pair rule (fail closed): a URL or ID override (set and different from the
 # pinned default) with the SHA256 still at the default pin aborts the installer
 # immediately; a redirected URL/ID can never ride on the default payload pin.
-if { [ "$RESOURCE_MONITOR_EXTENSION_URL" != "$RESOURCE_MONITOR_DEFAULT_EXTENSION_URL" ] \
-    || [ "$RESOURCE_MONITOR_EXTENSION_ID" != "$RESOURCE_MONITOR_DEFAULT_EXTENSION_ID" ]; } \
-  && [ "$RESOURCE_MONITOR_EXTENSION_SHA256" = "$RESOURCE_MONITOR_DEFAULT_EXTENSION_SHA256" ]; then
-  printf 'ERROR: RESOURCE_MONITOR_EXTENSION_URL/ID is overridden but RESOURCE_MONITOR_EXTENSION_SHA256 is not set to a matching override; refusing to install an unverified Resource Monitor zip\n' >&2
+if { [ "$TBM_EXTENSION_URL" != "$TBM_DEFAULT_EXTENSION_URL" ] \
+    || [ "$TBM_EXTENSION_ID" != "$TBM_DEFAULT_EXTENSION_ID" ]; } \
+  && [ "$TBM_EXTENSION_SHA256" = "$TBM_DEFAULT_EXTENSION_SHA256" ]; then
+  printf 'ERROR: TBM_EXTENSION_URL/ID is overridden but TBM_EXTENSION_SHA256 is not set to a matching override; refusing to install an unverified Resource Monitor zip\n' >&2
   exit 1
 fi
 # The pinned SHA-256 above is MANDATORY: lib/gnome_extensions.sh refuses to
-# install the zip when RESOURCE_MONITOR_EXTENSION_SHA256 is unset/empty (fail
+# install the zip when TBM_EXTENSION_SHA256 is unset/empty (fail
 # closed), so an empty value can never silently skip verification here.
 # Panel refresh interval in milliseconds. The repository-owned configurator
 # persists the selected value; this environment variable supports scripted
 # clean installs and defaults to 500 ms.
-RESOURCE_MONITOR_REFRESH_INTERVAL_MS="${RESOURCE_MONITOR_REFRESH_INTERVAL_MS:-500}"
+TBM_REFRESH_INTERVAL_MS="${TBM_REFRESH_INTERVAL_MS:-500}"
 # Panel spacing mode: "stable" reserves a tight per-value width so the taskbar
 # stays put as metric values change digit count; "compact" drops the reserved
 # widths so the indicator is narrower but shifts slightly as digits change. The
 # repository persists the selection; this environment variable seeds a clean
 # install (defaults to "stable").
-RESOURCE_MONITOR_SPACING_MODE="${RESOURCE_MONITOR_SPACING_MODE:-stable}"
+TBM_SPACING_MODE="${TBM_SPACING_MODE:-stable}"
 # Rolling window, in minutes, that the left-click popup ranks "top process
-# users" over. U2TSSM is this repository's name condensed to its initials
-# (Ubuntu 2404 Taskbar System Status Monitor), so `U2TSSM=10 bash install.sh`
-# means "rank by the last 10 minutes". The repository persists the selection;
+# users" over. TBM is this repository's prefix (TaskBar Monitor), so
+# `TBM=10 bash install.sh` means "rank by the last 10 minutes". The repository persists the selection;
 # this environment variable seeds a clean install (defaults to 10) and is also
 # read live by the extension, so exporting it into the desktop session changes
 # the window without re-patching.
-U2TSSM="${U2TSSM:-10}"
+TBM="${TBM:-10}"
+
+# tbm_env_notice VAR - Print a notice when a repo-owned environment variable is
+# already present in the user's system (current environment, shell rc files,
+# /etc/environment, or the systemd user environment) so a silent override is
+# never surprising.
+tbm_env_notice() {
+  local var="$1" where value
+  if [ -n "${!var:-}" ]; then
+    printf 'Notice: %s already exists in the current environment (%s) - the installer will honor it\n' "$var" "${!var}" >&2
+  fi
+  local rc file
+  for rc in "$TARGET_HOME/.bashrc" "$TARGET_HOME/.profile" "$TARGET_HOME/.zshrc" /etc/environment; do
+    if [ -f "$rc" ] && grep -qE "^[[:space:]]*(export[[:space:]]+)?$var=" "$rc"; then
+      value="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$var=" "$rc" | tail -n1 | cut -d= -f2-)"
+      printf 'Notice: %s already exists in %s (%s) - the installer will keep/honor the environment value\n' "$var" "$rc" "$value" >&2
+    fi
+  done
+  if command -v systemctl >/dev/null 2>&1; then
+    if systemctl --user show-environment 2>/dev/null | grep -qE "^$var="; then
+      value="$(systemctl --user show-environment 2>/dev/null | grep -E "^$var=" | tail -n1 | cut -d= -f2-)"
+      printf 'Notice: %s already exists in the systemd user environment (%s) - the installer will keep/honor it\n' "$var" "$value" >&2
+    fi
+  fi
+}
+# Repo-owned environment variables honored by this installer / the patched
+# extension; surface any pre-existing definitions before they take effect.
+for var in TBM TBM_CPU_TEMP_MARGIN_C TBM_LIVE_MS TBM_ROWS TBM_EXTENSION_ID TBM_EXTENSION_URL TBM_EXTENSION_SHA256 TBM_REFRESH_INTERVAL_MS TBM_SPACING_MODE TBM_BIN TBM_RUST_IMAGE; do
+  tbm_env_notice "$var"
+done
 
 # Dash-to-Panel now lives in linux_configuration_setup (lib/dash_to_panel.sh),
 # which owns desktop layout/panel behavior; its EGO download settings moved with
@@ -348,7 +376,7 @@ install_selected_monitor() {
   printf 'parameters=none\n' >&2
   local status=0
   ensure_rm_monitor_tools || status=$?
-  if [[ "$status" == 0 && ! -f "$TARGET_HOME/.local/share/gnome-shell/extensions/$RESOURCE_MONITOR_EXTENSION_ID/metadata.json" ]]; then
+  if [[ "$status" == 0 && ! -f "$TARGET_HOME/.local/share/gnome-shell/extensions/$TBM_EXTENSION_ID/metadata.json" ]]; then
     install_resource_monitor_core || status=$?
   fi
   printf '%s\n' "$status" >&2

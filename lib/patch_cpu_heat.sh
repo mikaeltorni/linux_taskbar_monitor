@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Apply to the extracted Resource Monitor tree before publication.
 set -eu
-margin=${U2TSSM_CPU_TEMP_MARGIN_C:-5}
+margin=${TBM_CPU_TEMP_MARGIN_C:-5}
 if [[ ! $margin =~ ^[0-9]{1,3}$ ]]; then
-  echo "U2TSSM_CPU_TEMP_MARGIN_C must be 0–999 whole degrees Celsius" >&2
+  echo "TBM_CPU_TEMP_MARGIN_C must be 0–999 whole degrees Celsius" >&2
   exit 1
 fi
 

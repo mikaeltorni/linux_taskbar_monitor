@@ -103,9 +103,9 @@ fn assert_rows_stay_ranked_by_the_average() {
 fn live_column_has_its_own_refresh_interval() {
     // The popup paces itself; it must not read the panel's refresh-time.
     assert!(!METHODS_TEMPLATE.contains("this._refreshTime"));
-    // U2TSSM_LIVE_MS is read live, inside the documented bounds, and falls
+    // TBM_LIVE_MS is read live, inside the documented bounds, and falls
     // back to the default this module documents.
-    assert!(METHODS_TEMPLATE.contains(r#"GLib.getenv("U2TSSM_LIVE_MS")"#));
+    assert!(METHODS_TEMPLATE.contains(r#"GLib.getenv("TBM_LIVE_MS")"#));
     assert!(METHODS_TEMPLATE
         .contains("if (Number.isFinite(parsed) && parsed >= 100 && parsed <= 60000) {"));
     assert!(METHODS_TEMPLATE.contains("      return 1000;\n"));
@@ -173,11 +173,11 @@ fn rows_are_ranked_by_the_live_reading() {
 #[test]
 fn row_count_is_configurable_globally_and_per_metric() {
     // The per-metric variable wins over the global one, and both are read
-    // from the environment on open like U2TSSM_LIVE_MS.
+    // from the environment on open like TBM_LIVE_MS.
     assert!(METHODS_TEMPLATE.contains("_topRowCount(metric) {"));
-    assert!(METHODS_TEMPLATE.contains("this._topEnvRowCount(`U2TSSM_ROWS_${name}`)"));
+    assert!(METHODS_TEMPLATE.contains("this._topEnvRowCount(`TBM_ROWS_${name}`)"));
     assert!(METHODS_TEMPLATE
-        .contains(r#"return perMetric ?? this._topEnvRowCount("U2TSSM_ROWS") ?? 5;"#));
+        .contains(r#"return perMetric ?? this._topEnvRowCount("TBM_ROWS") ?? 5;"#));
     assert!(METHODS_TEMPLATE.contains("const raw = GLib.getenv(variable);"));
     // Out-of-range and unparsable values fall back instead of emptying a
     // section, and the bound keeps the popup off the screen edge.
@@ -281,7 +281,7 @@ fn window_minutes_is_baked_into_the_injected_source() {
     assert!(patched.contains("const patchedMinutes = 90;"));
     assert!(!patched.contains(WINDOW_PLACEHOLDER));
     // The live override keeps the documented name and bounds.
-    assert!(patched.contains(r#"GLib.getenv("U2TSSM")"#));
+    assert!(patched.contains(r#"GLib.getenv("TBM")"#));
     assert!(patched.contains(&format!("parsed <= {MAX_WINDOW_MINUTES}")));
 }
 
