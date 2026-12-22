@@ -16,10 +16,10 @@
 //! older codegen pass), and the patch still fails fast if the marker is
 //! present but the block's bounds cannot be located.
 
-use std::fs;
 use std::path::Path;
 
 use crate::logging;
+use crate::patch_file;
 use crate::patch_text::{self, StaleBlockOutcome};
 
 const ICON_GUARD_MARKER: &str = "A null icon (e.g. ethernet) means no icon actor is added";
@@ -197,22 +197,8 @@ pub fn patch_main_gui(content: &str) -> Result<(String, bool), EthIconError> {
 pub fn run(main_gui_path: &Path) -> i32 {
     logging::info(format!("patch-eth-icon path={}", main_gui_path.display()));
 
-    let content = match fs::read_to_string(main_gui_path) {
-        Ok(content) => content,
-        Err(err) => {
-            logging::error(format!("Could not read {}: {err}", main_gui_path.display()));
-            eprintln!("Could not read {}: {err}", main_gui_path.display());
-            return 1;
-        }
-    };
-
-    let (patched, changed) = match patch_main_gui(&content) {
-        Ok(result) => result,
-        Err(err) => {
-            logging::error(err.to_string());
-            eprintln!("{err}");
-            return 1;
-        }
+    let Some(changed) = patch_file::patch_file(main_gui_path, patch_main_gui) else {
+        return 1;
     };
 
     if !changed {
@@ -221,21 +207,13 @@ pub fn run(main_gui_path: &Path) -> i32 {
         return 0;
     }
 
-    if let Err(err) = crate::patch_text::write_atomic(main_gui_path, &patched) {
-        logging::error(format!(
-            "Could not write {}: {err}",
-            main_gui_path.display()
-        ));
-        eprintln!("Could not write {}: {err}", main_gui_path.display());
-        return 1;
-    }
-
     0
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn upstream() -> String {
         format!("{OLD_FN}\n\n{OLD_SNIPPET}\n")

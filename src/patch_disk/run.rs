@@ -1,12 +1,11 @@
 //! CLI entry point for the disk-space patcher: validate, patch, and atomically
 //! write containers.js, services/refreshers.js, and extension.js.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::patch_ops::{patch_containers, patch_extension, patch_refreshers, sibling};
 use crate::logging;
-use crate::patch_text::PatchTargetMissing;
+use crate::patch_file::{patch_or_report, read_target};
 
 /// Fail with a logged error when a required target file is missing.
 ///
@@ -23,42 +22,6 @@ fn ensure_target_exists(path: &Path, label: &str) -> bool {
     logging::error(format!("Could not find {label} at: {}", path.display()));
     eprintln!("Could not find {label} at: {}", path.display());
     false
-}
-
-/// Read a required target file into memory.
-///
-/// # Arguments
-/// - `path`: the file to read.
-///
-/// # Returns
-/// `Some(content)` on success; `None` after logging the read error.
-fn read_target(path: &Path) -> Option<String> {
-    match fs::read_to_string(path) {
-        Ok(content) => Some(content),
-        Err(err) => {
-            logging::error(format!("Could not read {}: {err}", path.display()));
-            eprintln!("Could not read {}: {err}", path.display());
-            None
-        }
-    }
-}
-
-/// Convert one file's patch result into patched content.
-///
-/// # Arguments
-/// - `result`: the patch outcome for one target file.
-///
-/// # Returns
-/// `Some(patched)` on success; `None` after logging the patch error.
-fn patch_or_report(result: Result<String, PatchTargetMissing>) -> Option<String> {
-    match result {
-        Ok(content) => Some(content),
-        Err(err) => {
-            logging::error(err.to_string());
-            eprintln!("{err}");
-            None
-        }
-    }
 }
 
 pub fn run(containers_path: &Path) -> i32 {

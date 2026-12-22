@@ -13,7 +13,6 @@
 //! math itself is duplicated as a self-contained JavaScript block because GNOME
 //! Shell (GJS) cannot import Rust or Node modules at runtime.
 
-use std::fs;
 use std::path::Path;
 
 use thiserror::Error;
@@ -22,6 +21,7 @@ use crate::gradient_colors::{
     DISK_USAGE_MAX_PERCENT, ETHERNET_MAX_MBPS, GPU_MEMORY_MAX_GB, RAM_MAX_GB,
 };
 use crate::logging;
+use crate::patch_file;
 use crate::patch_text;
 
 /// Presence of this identifier means the gradient patch is already applied.
@@ -483,38 +483,12 @@ pub fn patch_extension_js(content: &str) -> Result<(String, bool), ColorsError> 
 pub fn run(extension_path: &Path) -> i32 {
     logging::info(format!("patch-colors path={}", extension_path.display()));
 
-    let content = match fs::read_to_string(extension_path) {
-        Ok(content) => content,
-        Err(err) => {
-            logging::error(format!(
-                "Could not read {}: {err}",
-                extension_path.display()
-            ));
-            eprintln!("Could not read {}: {err}", extension_path.display());
-            return 1;
-        }
-    };
-
-    let (patched, changed) = match patch_extension_js(&content) {
-        Ok(result) => result,
-        Err(err) => {
-            logging::error(err.to_string());
-            eprintln!("{err}");
-            return 1;
-        }
+    let Some(changed) = patch_file::patch_file(extension_path, patch_extension_js) else {
+        return 1;
     };
 
     if !changed {
         return 0;
-    }
-
-    if let Err(err) = crate::patch_text::write_atomic(extension_path, &patched) {
-        logging::error(format!(
-            "Could not write {}: {err}",
-            extension_path.display()
-        ));
-        eprintln!("Could not write {}: {err}", extension_path.display());
-        return 1;
     }
 
     0
@@ -523,6 +497,7 @@ pub fn run(extension_path: &Path) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn upstream() -> String {
         format!(

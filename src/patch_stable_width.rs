@@ -19,10 +19,10 @@
 //! has already injected secondary activity labels. Without those labels the
 //! disk section is skipped and the GPU VRAM width split still runs.
 
-use std::fs;
 use std::path::Path;
 
 use crate::logging;
+use crate::patch_file;
 
 /// Accepted `--mode` values, in the order the usage message lists them.
 pub const MODES: [&str; 2] = ["stable", "compact"];
@@ -413,25 +413,10 @@ pub fn run(mode: &str, containers_path: &Path) -> i32 {
     }
     let compact = mode == "compact";
 
-    let content = match fs::read_to_string(containers_path) {
-        Ok(content) => content,
-        Err(err) => {
-            logging::error(format!(
-                "Could not read {}: {err}",
-                containers_path.display()
-            ));
-            eprintln!("Could not read {}: {err}", containers_path.display());
-            return 1;
-        }
-    };
-
-    let (patched, changed) = match patch_containers(&content, compact) {
-        Ok(result) => result,
-        Err(err) => {
-            logging::error(err.to_string());
-            eprintln!("{err}");
-            return 1;
-        }
+    let Some(changed) = patch_file::patch_file(containers_path, |content| {
+        patch_containers(content, compact)
+    }) else {
+        return 1;
     };
 
     if !changed {
@@ -445,21 +430,13 @@ pub fn run(mode: &str, containers_path: &Path) -> i32 {
         return 0;
     }
 
-    if let Err(err) = crate::patch_text::write_atomic(containers_path, &patched) {
-        logging::error(format!(
-            "Could not write {}: {err}",
-            containers_path.display()
-        ));
-        eprintln!("Could not write {}: {err}", containers_path.display());
-        return 1;
-    }
-
     0
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn upstream() -> String {
         format!("{DISK_UPSTREAM_INIT}\n\n{DISK_UPSTREAM_ADD}\n\n{GPU_UPSTREAM_INIT}\n\n{GPU_UPSTREAM_SET}\n")

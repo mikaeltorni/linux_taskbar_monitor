@@ -8,12 +8,12 @@
 //! succeeds without rewriting the file. Missing both the upstream snippet and
 //! the marker exits non-zero (unsupported extension version).
 
-use std::fs;
 use std::path::Path;
 
 use thiserror::Error;
 
 use crate::logging;
+use crate::patch_file;
 
 const MARKER: &str = "Space separator between GPU usage and VRAM";
 
@@ -111,40 +111,14 @@ pub fn patch_containers(content: &str) -> Result<(String, bool), VramError> {
 pub fn run(containers_path: &Path) -> i32 {
     logging::info(format!("patch-vram path={}", containers_path.display()));
 
-    let content = match fs::read_to_string(containers_path) {
-        Ok(content) => content,
-        Err(err) => {
-            logging::error(format!(
-                "Could not read {}: {err}",
-                containers_path.display()
-            ));
-            eprintln!("Could not read {}: {err}", containers_path.display());
-            return 1;
-        }
-    };
-
-    let (patched, changed) = match patch_containers(&content) {
-        Ok(result) => result,
-        Err(err) => {
-            logging::error(err.to_string());
-            eprintln!("{err}");
-            return 1;
-        }
+    let Some(changed) = patch_file::patch_file(containers_path, patch_containers) else {
+        return 1;
     };
 
     if !changed {
         logging::info("GPU VRAM brackets already removed");
         println!("GPU VRAM brackets already removed");
         return 0;
-    }
-
-    if let Err(err) = crate::patch_text::write_atomic(containers_path, &patched) {
-        logging::error(format!(
-            "Could not write {}: {err}",
-            containers_path.display()
-        ));
-        eprintln!("Could not write {}: {err}", containers_path.display());
-        return 1;
     }
 
     logging::info("Patched GPU VRAM display: removed brackets from memory section");
@@ -155,6 +129,7 @@ pub fn run(containers_path: &Path) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn upstream() -> String {
         format!("prefix\n{OLD_CODE}\nsuffix\n")
