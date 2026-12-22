@@ -116,13 +116,11 @@ pub fn run(containers_path: &Path) -> i32 {
     };
 
     if !changed {
-        logging::info("GPU VRAM brackets already removed");
-        println!("GPU VRAM brackets already removed");
+        logging::report("GPU VRAM brackets already removed");
         return 0;
     }
 
-    logging::info("Patched GPU VRAM display: removed brackets from memory section");
-    println!("Patched GPU VRAM display: removed brackets from memory section");
+    logging::report("Patched GPU VRAM display: removed brackets from memory section");
     0
 }
 

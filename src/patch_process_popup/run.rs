@@ -32,13 +32,9 @@ pub fn run(extension_path: &Path, window_minutes: u32) -> i32 {
         return 0;
     }
 
-    logging::info(format!(
+    logging::report(format!(
         "Patched {}: left-click now shows top process users over {window_minutes} min.",
         extension_path.display()
     ));
-    println!(
-        "Patched {}: left-click now shows top process users over {window_minutes} min.",
-        extension_path.display()
-    );
     0
 }

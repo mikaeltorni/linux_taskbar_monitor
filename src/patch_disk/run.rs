@@ -86,11 +86,9 @@ pub fn run(containers_path: &Path) -> i32 {
     }
 
     if any_changed {
-        logging::info("Patched Resource Monitor disk free-space and live IO activity display");
-        println!("Patched Resource Monitor disk free-space and live IO activity display");
+        logging::report("Patched Resource Monitor disk free-space and live IO activity display");
     } else {
-        logging::info("Disk free-space and live IO activity display already patched — skipping");
-        println!("Disk free-space and live IO activity display already patched — skipping");
+        logging::report("Disk free-space and live IO activity display already patched — skipping");
     }
     0
 }

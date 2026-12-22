@@ -132,8 +132,7 @@ pub fn patch_main_gui(content: &str) -> Result<(String, bool), EthIconError> {
             StaleBlockOutcome::Replaced(updated) => {
                 content = updated;
                 changed = true;
-                logging::info("Upgraded stale _appendSimpleChildren null-icon guard body");
-                println!("Upgraded stale _appendSimpleChildren null-icon guard body");
+                logging::report("Upgraded stale _appendSimpleChildren null-icon guard body");
             }
             StaleBlockOutcome::Unchanged => {}
             StaleBlockOutcome::AnchorsMissing => {
@@ -146,8 +145,7 @@ pub fn patch_main_gui(content: &str) -> Result<(String, bool), EthIconError> {
         }
         content = content.replacen(OLD_FN, NEW_FN, 1);
         changed = true;
-        logging::info("Guarded _appendSimpleChildren against null icon (eth-icon patch)");
-        println!("Guarded _appendSimpleChildren against null icon (eth-icon patch)");
+        logging::report("Guarded _appendSimpleChildren against null icon (eth-icon patch)");
     }
 
     if content.contains(ETH_MARKER) {
@@ -166,8 +164,7 @@ pub fn patch_main_gui(content: &str) -> Result<(String, bool), EthIconError> {
             StaleBlockOutcome::Replaced(updated) => {
                 content = updated;
                 changed = true;
-                logging::info("Upgraded stale ethernet display icon wiring");
-                println!("Upgraded stale ethernet display icon wiring");
+                logging::report("Upgraded stale ethernet display icon wiring");
             }
             StaleBlockOutcome::Unchanged => {}
             StaleBlockOutcome::AnchorsMissing => {
@@ -180,8 +177,7 @@ pub fn patch_main_gui(content: &str) -> Result<(String, bool), EthIconError> {
         }
         content = content.replacen(OLD_SNIPPET, NEW_SNIPPET, 1);
         changed = true;
-        logging::info("Removed ethernet display icon (value/unit preserved)");
-        println!("Removed ethernet display icon (value/unit preserved)");
+        logging::report("Removed ethernet display icon (value/unit preserved)");
     }
 
     Ok((content, changed))
@@ -202,8 +198,7 @@ pub fn run(main_gui_path: &Path) -> i32 {
     };
 
     if !changed {
-        logging::info("Ethernet display icon already removed");
-        println!("Ethernet display icon already removed");
+        logging::report("Ethernet display icon already removed");
         return 0;
     }
 
