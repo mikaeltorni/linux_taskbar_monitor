@@ -353,8 +353,7 @@ pub fn migrate_green_yellow_red_gradient(content: &str) -> String {
     }
 
     if migrated != content {
-        logging::info("Migrated gradient colors to green-yellow-red midpoint");
-        println!("Migrated gradient colors to green-yellow-red midpoint");
+        logging::report("Migrated gradient colors to green-yellow-red midpoint");
     }
 
     migrated
@@ -397,8 +396,7 @@ pub fn patch_extension_js(content: &str) -> Result<(String, bool), ColorsError> 
     if content.contains(ALREADY_PATCHED_MARKER) {
         let mut migrated = migrate_green_yellow_red_gradient(content);
         if !migrated.contains("colors === this._diskSpaceColors") {
-            logging::info("Migrating gradient color detection to property identity checks");
-            println!("Migrating gradient color detection to property identity checks");
+            logging::report("Migrating gradient color detection to property identity checks");
             if !migrated.contains(MARKER_ONLY_DETECTION) {
                 return Err(ColorsError::MissingIdentityMigration);
             }
@@ -407,8 +405,7 @@ pub fn patch_extension_js(content: &str) -> Result<(String, bool), ColorsError> 
                 return Err(ColorsError::MissingIdentityMigration);
             }
         } else if migrated == content {
-            logging::info("Colors already patched — skipping");
-            println!("Colors already patched — skipping");
+            logging::report("Colors already patched — skipping");
         }
 
         // The targeted migrations above only cover known older forms. A
@@ -431,8 +428,7 @@ pub fn patch_extension_js(content: &str) -> Result<(String, bool), ColorsError> 
                 )
             {
                 migrated = updated;
-                logging::info("Upgraded stale gradient color support block");
-                println!("Upgraded stale gradient color support block");
+                logging::report("Upgraded stale gradient color support block");
             }
         }
         if migrated.contains(REPLACEMENT_START_MARKER) {
@@ -445,8 +441,7 @@ pub fn patch_extension_js(content: &str) -> Result<(String, bool), ColorsError> 
                 )
             {
                 migrated = updated;
-                logging::info("Upgraded stale gradient _getUsageColor override body");
-                println!("Upgraded stale gradient _getUsageColor override body");
+                logging::report("Upgraded stale gradient _getUsageColor override body");
             }
         }
 
@@ -468,8 +463,7 @@ pub fn patch_extension_js(content: &str) -> Result<(String, bool), ColorsError> 
         1,
     );
     let patched = with_support_block.replacen(ORIGINAL_METHOD, REPLACEMENT, 1);
-    logging::info("Patched extension.js with gradient-based color system");
-    println!("Patched extension.js with gradient-based color system");
+    logging::report("Patched extension.js with gradient-based color system");
     Ok((patched, true))
 }
 

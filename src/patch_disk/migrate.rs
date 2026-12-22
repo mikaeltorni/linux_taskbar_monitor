@@ -40,8 +40,7 @@ fn upgrade_stale_helper(
     }
     match replace_js_function(content, marker, current_body) {
         Some(upgraded) => {
-            logging::info(format!("Upgraded refreshers.js {what} body"));
-            println!("Upgraded refreshers.js {what} body");
+            logging::report(format!("Upgraded refreshers.js {what} body"));
             Ok(Some(upgraded))
         }
         None => Err(PatchTargetMissing(format!(
@@ -61,8 +60,7 @@ fn upgrade_stale_helper(
 /// the refresh function, or at the top of the file.
 fn inject_missing_helpers(content: &str, missing_helpers: &str) -> String {
     if content.contains(ACTIVITY_HELPER_MARKER) {
-        logging::info("Patched refreshers.js disk color helpers");
-        println!("Patched refreshers.js disk color helpers");
+        logging::report("Patched refreshers.js disk color helpers");
         return content.replacen(
             ACTIVITY_HELPER_MARKER,
             &format!("{missing_helpers}\n\n{ACTIVITY_HELPER_MARKER}"),
@@ -72,8 +70,7 @@ fn inject_missing_helpers(content: &str, missing_helpers: &str) -> String {
 
     let helper = format!("{missing_helpers}\n\n{DISK_ACTIVITY_HELPER_BODY}");
     if content.contains(REFRESH_FUNCTION_MARKER) {
-        logging::info("Patched refreshers.js disk activity helper");
-        println!("Patched refreshers.js disk activity helper");
+        logging::report("Patched refreshers.js disk activity helper");
         return content.replacen(
             REFRESH_FUNCTION_MARKER,
             &format!("{helper}\n\n{REFRESH_FUNCTION_MARKER}"),
@@ -81,8 +78,7 @@ fn inject_missing_helpers(content: &str, missing_helpers: &str) -> String {
         );
     }
 
-    logging::info("Prepended refreshers.js disk activity helper");
-    println!("Prepended refreshers.js disk activity helper");
+    logging::report("Prepended refreshers.js disk activity helper");
     format!("{helper}\n\n{content}")
 }
 
@@ -145,8 +141,7 @@ pub fn migrate_disk_usage_style(content: &str) -> String {
         return content.to_string();
     }
 
-    logging::info("Migrated refreshers.js disk usage color style");
-    println!("Migrated refreshers.js disk usage color style");
+    logging::report("Migrated refreshers.js disk usage color style");
     content.replacen(GENERIC, DIRECT, 1)
 }
 
@@ -163,8 +158,7 @@ pub fn migrate_disk_usage_style_gradient(content: &str) -> String {
         return content.to_string();
     }
 
-    logging::info("Migrated refreshers.js disk usage color gradient");
-    println!("Migrated refreshers.js disk usage color gradient");
+    logging::report("Migrated refreshers.js disk usage color gradient");
     content.replacen(MUDDY, BRIGHT, 1)
 }
 
@@ -212,8 +206,7 @@ pub fn migrate_disk_space_primary_to_free_gb(content: &str) -> String {
     }
 
     if migrated != content {
-        logging::info("Migrated refreshers.js disk primary display to free GB");
-        println!("Migrated refreshers.js disk primary display to free GB");
+        logging::report("Migrated refreshers.js disk primary display to free GB");
     }
 
     migrated
@@ -247,8 +240,7 @@ pub fn migrate_disk_activity_style(content: &str) -> String {
         return content.to_string();
     }
 
-    logging::info("Migrated refreshers.js disk activity color style");
-    println!("Migrated refreshers.js disk activity color style");
+    logging::report("Migrated refreshers.js disk activity color style");
     content
         .replacen(
             ACTIVITY_LINE,
@@ -269,8 +261,7 @@ pub fn remove_stale_disk_space_display_block(content: &str) -> String {
         let start = search_from + relative;
         let end = start + UPSTREAM_DISPLAY_BLOCK.len();
         if content[end..].starts_with(REFRESH_UPDATE_MARKER) {
-            logging::info("Removed stale refreshers.js disk space display block");
-            println!("Removed stale refreshers.js disk space display block");
+            logging::report("Removed stale refreshers.js disk space display block");
             let mut out = String::with_capacity(content.len());
             out.push_str(&content[..start]);
             out.push_str(&content[end..]);

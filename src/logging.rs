@@ -60,6 +60,16 @@ pub fn info(message: impl AsRef<str>) {
     write_line("INFO", message.as_ref());
 }
 
+/// Report one outcome to both the action log and stdout.
+///
+/// # Parameters
+/// - `message`: Text to record and print unchanged.
+pub fn report(message: impl AsRef<str>) {
+    let message = message.as_ref();
+    info(message);
+    println!("{message}");
+}
+
 /// Log a warning that does not abort the caller.
 pub fn warn(message: impl AsRef<str>) {
     write_line("WARN", message.as_ref());

@@ -224,11 +224,9 @@ fn apply_disk_width(content: &mut String, compact: bool) -> Result<bool, StableW
                 StableWidthError::MissingDiskCompactInit,
             )?;
             changed = true;
-            logging::info("Released disk-space activity percent width (compact mode)");
-            println!("Released disk-space activity percent width (compact mode)");
+            logging::report("Released disk-space activity percent width (compact mode)");
         } else {
-            logging::info("Disk-space activity percent width already compact");
-            println!("Disk-space activity percent width already compact");
+            logging::report("Disk-space activity percent width already compact");
         }
     } else if content.contains(DISK_MARKER) {
         // Marker alone is not enough: a half-applied or hand-edited tree can
@@ -255,8 +253,7 @@ fn apply_disk_width(content: &mut String, compact: bool) -> Result<bool, StableW
                 StableWidthError::MissingDiskInit,
             )?;
             changed = true;
-            logging::info("Reserved disk-space activity percent width (stable-width patch)");
-            println!("Reserved disk-space activity percent width (stable-width patch)");
+            logging::report("Reserved disk-space activity percent width (stable-width patch)");
         } else {
             logging::info(
                 "Disk-space secondary activity labels absent; skipping disk stable-width (select rm_per_disk for that reservation)",
@@ -296,11 +293,11 @@ fn apply_gpu_width(content: &mut String, compact: bool) -> Result<bool, StableWi
                 StableWidthError::MissingGpuCompactInit,
             )?;
             changed = true;
-            logging::info("Released GPU VRAM width back to shared GPU usage width (compact mode)");
-            println!("Released GPU VRAM width back to shared GPU usage width (compact mode)");
+            logging::report(
+                "Released GPU VRAM width back to shared GPU usage width (compact mode)",
+            );
         } else {
-            logging::info("GPU VRAM width already compact");
-            println!("GPU VRAM width already compact");
+            logging::report("GPU VRAM width already compact");
         }
     } else if content.contains(GPU_MARKER) {
         if !(content.contains(GPU_PATCHED_SET) && content.contains(GPU_PATCHED_INIT)) {
@@ -322,8 +319,7 @@ fn apply_gpu_width(content: &mut String, compact: bool) -> Result<bool, StableWi
             StableWidthError::MissingGpuSet,
         )?;
         changed = true;
-        logging::info("Split GPU usage / VRAM reserved widths (stable-width patch)");
-        println!("Split GPU usage / VRAM reserved widths (stable-width patch)");
+        logging::report("Split GPU usage / VRAM reserved widths (stable-width patch)");
     }
 
     Ok(changed)
@@ -347,8 +343,7 @@ fn apply_mode_marker(content: &mut String, compact: bool) -> bool {
         if !content.contains(COMPACT_MARKER) {
             *content = format!("{COMPACT_MARKER}\n{content}");
             changed = true;
-            logging::info("Added compact-mode marker (stable-width patch)");
-            println!("Added compact-mode marker (stable-width patch)");
+            logging::report("Added compact-mode marker (stable-width patch)");
         }
     } else if content.contains(COMPACT_MARKER) {
         let without_marker: String = content
@@ -363,8 +358,7 @@ fn apply_mode_marker(content: &mut String, compact: bool) -> bool {
             without_marker
         };
         changed = true;
-        logging::info("Removed compact-mode marker (stable-width patch)");
-        println!("Removed compact-mode marker (stable-width patch)");
+        logging::report("Removed compact-mode marker (stable-width patch)");
     }
 
     changed
