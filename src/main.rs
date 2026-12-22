@@ -19,6 +19,7 @@ mod logging;
 mod patch_colors;
 mod patch_disk;
 mod patch_eth_icon;
+mod patch_file;
 mod patch_flash;
 mod patch_metadata;
 mod patch_process_popup;

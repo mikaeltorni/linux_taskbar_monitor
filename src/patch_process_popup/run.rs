@@ -1,10 +1,10 @@
 //! CLI entry point for the process-popup patcher.
 
-use std::fs;
 use std::path::Path;
 
 use super::patch::patch_extension_js;
 use crate::logging;
+use crate::patch_file;
 
 /// CLI entry point for the process-popup patcher.
 ///
@@ -20,40 +20,16 @@ pub fn run(extension_path: &Path, window_minutes: u32) -> i32 {
         extension_path.display()
     ));
 
-    let content = match fs::read_to_string(extension_path) {
-        Ok(content) => content,
-        Err(err) => {
-            logging::error(format!(
-                "Could not read {}: {err}",
-                extension_path.display()
-            ));
-            eprintln!("Could not read {}: {err}", extension_path.display());
-            return 1;
-        }
-    };
-
-    let (patched, changed) = match patch_extension_js(&content, window_minutes) {
-        Ok(result) => result,
-        Err(err) => {
-            logging::error(err.to_string());
-            eprintln!("{err}");
-            return 1;
-        }
+    let Some(changed) = patch_file::patch_file(extension_path, |content| {
+        patch_extension_js(content, window_minutes)
+    }) else {
+        return 1;
     };
 
     if !changed {
         logging::info("Process popup already applied; nothing to do.");
         println!("Process popup already applied; nothing to do.");
         return 0;
-    }
-
-    if let Err(err) = crate::patch_text::write_atomic(extension_path, &patched) {
-        logging::error(format!(
-            "Could not write {}: {err}",
-            extension_path.display()
-        ));
-        eprintln!("Could not write {}: {err}", extension_path.display());
-        return 1;
     }
 
     logging::info(format!(
