@@ -32,9 +32,10 @@ def test_core_fails_when_metadata_pin_fails():
     assert "ERROR: metadata.json not found" in helper
     assert "WARNING: metadata.json not found" not in helper
     readme = (ROOT_DIR / "README.md").read_text(encoding="utf-8")
-    assert "gnome-shell" in readme
-    assert "9999" in readme
-    assert "staging directory" in readme
+    installer_doc = (ROOT_DIR / "docs" / "installer.md").read_text(encoding="utf-8")
+    assert "gnome-shell" in installer_doc
+    assert "9999" in installer_doc
+    assert "staging directory" in installer_doc
     assert "Linux Taskbar Monitor" in readme
     assert "Supported platforms" in readme
     assert "Ubuntu 24.04 LTS" in readme
@@ -701,4 +702,5 @@ def test_low_resource_flash_is_a_separate_default_on_component():
 
     readme = (ROOT_DIR / "README.md").read_text(encoding="utf-8")
     assert "rm_low_resource_flash" in readme
-    assert "patch-flash" in readme
+    command_doc = (ROOT_DIR / "docs" / "rm-monitor.md").read_text(encoding="utf-8")
+    assert "patch-flash" in command_doc
