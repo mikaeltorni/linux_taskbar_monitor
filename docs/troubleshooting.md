@@ -1,0 +1,33 @@
+# GNOME system monitor troubleshooting
+
+[Back to the README](../README.md)
+
+If `nvidia-smi` is unavailable, GPU device list configuration is skipped.
+If `nvidia-smi` exists but `-L` fails, the installer leaves `gpudeviceslist`
+unchanged (it does not write a false empty list).
+
+After core install, the patched Resource Monitor schema is synced into
+`~/.local/share/glib-2.0/schemas` so bare `gsettings` matches the extension's
+double `refreshtime` range (0.1–60 s).
+
+If `curl`, `unzip`, or `glib-compile-schemas` are missing, re-run with
+`sudo bash install.sh` so apt can install `curl`, `unzip`, and `libglib2.0-bin`
+(or install those packages yourself).
+
+If `rm-monitor` cannot build, install `cargo` (`sudo apt install cargo` or
+rustup) or provide Docker/Podman for `scripts/build_rm_monitor.sh`.
+
+If enable fails with “refusing to rewrite list”, the user session D-Bus is not
+reachable from the installer (common over SSH without the session bus). Run the
+installer from the logged-in desktop session instead.
+
+If GNOME Shell does not show the updated indicator immediately, use the X11
+Alt+F2 `r` reload or, on Wayland, log out and back in. Do not reload GNOME
+Shell extensions from an active Wayland session via destructive shortcuts.
+
+If left-click opens the popup once and then stops responding, the installed
+`extension.js` predates the `vfunc_event` toggle fix: `PanelMenu.Button` and
+`_clickManager` each toggled the menu for the same click, so the two cancelled
+out as soon as the menu had rows. Re-run `bash install.sh` (or
+`./dist/rm-monitor patch-process-popup "$EXT/extension.js"`) and reload the
+Shell.

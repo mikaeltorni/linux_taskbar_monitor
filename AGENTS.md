@@ -10,9 +10,12 @@ component CLI contract (`--list-components`, `--select`, `--detect`,
 `--reconfigure`, `--uninstall`, and the other readonly flags documented in
 `README.md`) stable so that orchestrator keeps working.
 
-User-facing install steps, component tables, `rm-monitor` subcommands, and
-environment overrides live in [`README.md`](README.md). Keep that file the
-single source of truth for CLI surfaces; update it whenever behavior changes.
+User-facing install steps and common settings live in [`README.md`](README.md).
+Component details, `rm-monitor` subcommands, and the full environment override
+list live in [`docs/installer.md`](docs/installer.md),
+[`docs/rm-monitor.md`](docs/rm-monitor.md), and
+[`docs/configuration.md`](docs/configuration.md). Keep these files the single
+source of truth for CLI surfaces; update them whenever behavior changes.
 
 ## Running Without Sudo
 
@@ -59,7 +62,7 @@ EXT=~/.local/share/gnome-shell/extensions/Resource_Monitor@Ory0n
 gnome-extensions enable Resource_Monitor@Ory0n
 ```
 
-See `README.md` for the full `rm-monitor` subcommand table and
+See `docs/rm-monitor.md` for the full `rm-monitor` subcommand table and
 `configure-resource-monitor` flags.
 
 ### When sudo IS required
