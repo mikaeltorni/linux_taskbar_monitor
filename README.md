@@ -64,6 +64,8 @@ If the installer reports missing Ubuntu packages, this version also installs the
 sudo bash install.sh
 ```
 
+`sudo` is only for those Ubuntu packages (`curl`, `unzip`, `libglib2.0-bin` and `cargo`). The extension itself always goes into your own account.
+
 The project can also be installed through [Mt_stack](https://github.com/mikaeltorni/mt_stack), which offers it alongside related Linux desktop tools.
 
 ### Check, update and uninstall the system monitor
@@ -82,7 +84,7 @@ gnome-extensions disable Resource_Monitor@Ory0n
 gnome-extensions uninstall Resource_Monitor@Ory0n
 ```
 
-Reload GNOME after an update. Your saved choices stay in `~/.config/taskbar-system-status-monitor/`; delete that folder if you want to forget them.
+Reload GNOME after an update or removal. `--default` applies every default feature again; to keep a smaller set, use `--select` with the features you want. The [installer reference](docs/installer.md#remove-a-feature-or-the-whole-project) shows how to remove everything, including the small leftovers. Your saved choices stay in `~/.config/taskbar-system-status-monitor/`; delete that folder if you want to forget them.
 
 ## Use the panel system monitor
 
@@ -97,7 +99,7 @@ Left-click the readings to open the [top-users popup](docs/panel-features.md#top
 | `bash install.sh --select a,b` | Install the monitor with only the named components |
 | `bash install.sh --reconfigure a,b` | Apply the named components' settings again |
 | `bash install.sh --configure-component ID` | Change one component's setting by answering a prompt |
-| `bash install.sh --uninstall a,b` | Remove the named components; the monitor itself stays |
+| `bash install.sh --uninstall a,b` | Reset `rm_refresh_interval` or remove `window_rules`. To drop any other feature, run `--select` again without it |
 | `bash install.sh --list-components` | List component names |
 | `bash install.sh --detect` | Show which components are installed |
 | `bash install.sh --help` | Show usage |
@@ -146,6 +148,8 @@ For example, show the CPU temperature earlier:
 ```bash
 TBM_CPU_TEMP_MARGIN_C=30 bash install.sh --default
 ```
+
+To set a popup variable for the whole session, add a line such as `TBM_ROWS=10` to `~/.config/environment.d/taskbar-monitor.conf`, then log out and back in. The [configuration reference](docs/configuration.md#environment-variables) lists the per-section variables.
 
 ### System monitor GSettings keys
 
