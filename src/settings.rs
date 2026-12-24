@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 
-use crate::disks::filter_disk_devices_to_mount_point;
+use crate::disks::keep_home_entry;
 use crate::logging;
 
 /// Wall-clock budget for a single `gsettings set` invocation.
@@ -206,8 +206,7 @@ pub fn build_gsettings_args(
         commands.push(gsettings_set(ext_dir, schema, "diskstatsstatus", "false"));
         commands.push(gsettings_set(ext_dir, schema, "diskspaceunit", "'perc'"));
         commands.push(gsettings_set(ext_dir, schema, "diskspacemonitor", "'used'"));
-        disk_devices =
-            disk_devices.map(|devices| filter_disk_devices_to_mount_point(devices, Some("/home")));
+        disk_devices = disk_devices.map(keep_home_entry);
     } else if configure_disk_space {
         commands.push(gsettings_set(ext_dir, schema, "diskstatsstatus", "false"));
         commands.push(gsettings_set(ext_dir, schema, "diskspaceunit", "'numeric'"));
@@ -218,8 +217,7 @@ pub fn build_gsettings_args(
             "'g'",
         ));
         commands.push(gsettings_set(ext_dir, schema, "diskspacemonitor", "'free'"));
-        disk_devices =
-            disk_devices.map(|devices| filter_disk_devices_to_mount_point(devices, Some("/home")));
+        disk_devices = disk_devices.map(keep_home_entry);
     }
 
     if let Some(devices) = gpu_devices.filter(|devices| !devices.is_empty()) {

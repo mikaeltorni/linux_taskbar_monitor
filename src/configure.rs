@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::disks::{detect_disk_devices, detect_disk_devices_home_only};
+use crate::disks::detect_disk_devices;
 use crate::logging;
 use crate::report_cuda::get_gpu_devices;
 use crate::settings::{apply_settings, build_gsettings_args, Device, DisplayMode};
@@ -127,7 +127,7 @@ fn validate_request(
 /// Resolve the disk device list for the requested disk display mode.
 ///
 /// # Arguments
-/// - `disk_space_perc_home_only`: detect only the home filesystem.
+/// - `disk_space_perc_home_only`: whether home-only percentage mode was requested.
 /// - `configure_disk_space`: whether any disk-space display mode was requested.
 ///
 /// # Returns
@@ -137,9 +137,7 @@ fn resolve_disk_devices(
     disk_space_perc_home_only: bool,
     configure_disk_space: bool,
 ) -> Option<Vec<Device>> {
-    let disk_devices = if disk_space_perc_home_only {
-        Some(detect_disk_devices_home_only())
-    } else if configure_disk_space {
+    let disk_devices = if disk_space_perc_home_only || configure_disk_space {
         Some(detect_disk_devices())
     } else {
         None

@@ -1,13 +1,16 @@
 //! Detect and format disk devices for Resource Monitor.
 //!
 //! Discovers mounted block devices
-//! through `df -P`, always exposes a `/home` row (even when `/home` lives on the
+//! through `df -P`, labels the filesystem that holds `/home` (even when that is the
 //! root filesystem), and shapes each row as a Resource Monitor v2 disk entry.
 
 use std::process::{Command, Stdio};
 
 use crate::logging;
 use crate::settings::Device;
+
+/// Directory whose filesystem the panel reports, also used as its label.
+const HOME: &str = "/home";
 
 /// Build a Resource Monitor v2 disk device entry.
 ///
@@ -82,83 +85,55 @@ fn run_df(args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Append a `/home` row when it is not already a separate mount.
+/// Label the entry of the filesystem that holds `/home`.
 ///
-/// When `/home` lives on its own mount it is already present and the list is
-/// returned unchanged. Otherwise `df -P /home` resolves the backing device and a
-/// dedicated `/home` entry is appended so the panel can show home usage.
+/// The entry keeps its real mount point (e.g. `/`). The extension's preferences
+/// window discards entries whose mount point is not mounted, which would turn
+/// the panel's disk-space value off.
 ///
 /// # Parameters
 /// - `entries`: Existing disk entries from [`parse_df_output`].
-pub fn append_home_directory_entry(mut entries: Vec<Device>) -> Vec<Device> {
-    if entries
-        .iter()
-        .any(|entry| entry.get_str("mountPoint") == Some("/home"))
-    {
-        return entries;
+/// - `home_output`: Raw text from `df -P /home`.
+///
+/// Returns the entries with the home filesystem's `displayName` set to `/home`.
+pub fn label_home_entry(mut entries: Vec<Device>, home_output: &str) -> Vec<Device> {
+    eprintln!("entries={entries:?} home_output={home_output:?}");
+    if let Some(mut home) = parse_df_output(home_output).into_iter().next() {
+        home.set_str("displayName", HOME);
+        entries.retain(|entry| entry.get_str("mountPoint") != home.get_str("mountPoint"));
+        entries.push(home);
     }
-
-    let Some(output) = run_df(&["-P", "/home"]) else {
-        return entries;
-    };
-
-    let home_entries = parse_df_output(&output);
-    let Some(mut home_entry) = home_entries.into_iter().next() else {
-        return entries;
-    };
-
-    home_entry.set_str("mountPoint", "/home");
-    home_entry.set_str("displayName", "/home");
-    logging::info(format!(
-        "Added /home disk entry backed by {}",
-        home_entry.get_str("device").unwrap_or("?")
-    ));
-    entries.push(home_entry);
+    eprintln!("{entries:?}");
     entries
 }
 
-/// Query `df` and return mounted block devices plus a `/home` row.
+/// Query `df` and return mounted block devices with the `/home` one labelled.
 ///
 /// Returns an empty list when `df` fails.
 pub fn detect_disk_devices() -> Vec<Device> {
     let Some(output) = run_df(&["-P"]) else {
         return Vec::new();
     };
-    let devices = append_home_directory_entry(parse_df_output(&output));
+    let home_output = run_df(&["-P", HOME]).unwrap_or_default();
+    let devices = label_home_entry(parse_df_output(&output), &home_output);
     logging::info(format!("Detected {} disk device(s)", devices.len()));
     devices
 }
 
-/// Return disk entries matching `mount_point`, or all entries for `None`.
+/// Keep only the entry labelled `/home`.
 ///
 /// # Parameters
-/// - `devices`: Disk entries to filter.
-/// - `mount_point`: Mount point to keep (e.g. `/home`); `None` disables filtering.
-pub fn filter_disk_devices_to_mount_point(
-    devices: Vec<Device>,
-    mount_point: Option<&str>,
-) -> Vec<Device> {
-    let Some(mount_point) = mount_point else {
-        return devices;
-    };
-    devices
-        .into_iter()
-        .filter(|device| device.get_str("mountPoint") == Some(mount_point))
-        .collect()
-}
-
-/// Detect and return only the Resource Monitor entry for `/home`.
+/// - `devices`: Disk entries from [`detect_disk_devices`].
 ///
-/// Returns a single-element list, or an empty list when `df` fails or `/home`
-/// cannot be resolved.
-pub fn detect_disk_devices_home_only() -> Vec<Device> {
-    let Some(output) = run_df(&["-P"]) else {
-        return Vec::new();
-    };
-    let entries = append_home_directory_entry(parse_df_output(&output));
-    let filtered = filter_disk_devices_to_mount_point(entries, Some("/home"));
-    logging::info(format!("Detected {} /home disk entry", filtered.len()));
-    filtered
+/// Returns a single-element list, or an empty list when `/home` was not resolved.
+pub fn keep_home_entry(devices: Vec<Device>) -> Vec<Device> {
+    eprintln!("devices={devices:?}");
+    let home: Vec<Device> = devices
+        .into_iter()
+        .filter(|device| device.get_str("displayName") == Some(HOME))
+        .collect();
+    eprintln!("{home:?}");
+    home
 }
 
 #[cfg(test)]
@@ -201,28 +176,38 @@ Filesystem     1024-blocks Used Available Capacity Mounted on
         );
     }
 
+    /// A separate `/home` mount and a `/home` on the root filesystem both keep
+    /// their real mount point.
+    ///
+    /// Parameters: none. Returns: none after assertions pass.
     #[test]
-    fn existing_home_mount_is_left_untouched() {
-        let entries = vec![
-            build_disk_device_entry("/dev/sda1", "/"),
-            build_disk_device_entry("/dev/sda2", "/home"),
-        ];
-        let result = append_home_directory_entry(entries.clone());
-        assert_eq!(result, entries);
+    fn home_entry_keeps_its_real_mount_point() {
+        eprintln!("parameters=none");
+        let root = build_disk_device_entry("/dev/sda1", "/");
+        let home = build_disk_device_entry("/dev/sda2", "/home");
+        for (entries, row, mount_point, total) in [
+            (vec![root.clone()], "/dev/sda1 9 4 5 45% /", "/", 1),
+            (vec![root, home], "/dev/sda2 9 4 5 45% /home", "/home", 2),
+        ] {
+            let labelled = label_home_entry(entries, &format!("header\n{row}\n"));
+            assert_eq!(labelled.len(), total, "{row}");
+            let kept = keep_home_entry(labelled);
+            assert_eq!(kept.len(), 1, "{row}");
+            assert_eq!(kept[0].get_str("mountPoint"), Some(mount_point));
+            assert_eq!(kept[0].get_str("displayName"), Some("/home"));
+        }
+        eprintln!("None");
     }
 
+    /// Entries stay unchanged when `df -P /home` gives no usable row.
+    ///
+    /// Parameters: none. Returns: none after assertions pass.
     #[test]
-    fn filtering_by_mount_point_is_optional() {
-        let entries = vec![
-            build_disk_device_entry("/dev/sda1", "/"),
-            build_disk_device_entry("/dev/sda2", "/home"),
-        ];
-        assert_eq!(
-            filter_disk_devices_to_mount_point(entries.clone(), None).len(),
-            2
-        );
-        let home = filter_disk_devices_to_mount_point(entries, Some("/home"));
-        assert_eq!(home.len(), 1);
-        assert_eq!(home[0].get_str("device"), Some("/dev/sda2"));
+    fn unresolved_home_leaves_entries_unchanged() {
+        eprintln!("parameters=none");
+        let entries = vec![build_disk_device_entry("/dev/sda1", "/")];
+        assert_eq!(label_home_entry(entries.clone(), ""), entries);
+        assert!(keep_home_entry(entries).is_empty());
+        eprintln!("None");
     }
 }
