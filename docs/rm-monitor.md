@@ -25,8 +25,8 @@
 
 | Flag | Effect |
 |---|---|
-| `--disk-space-gb` | Free space in GB for `/home` only (installer default) |
-| `--disk-space-perc-home-only` | `/home` used percentage |
+| `--disk-space-gb` | Free space in GB for the filesystem that holds `/home` (installer default) |
+| `--disk-space-perc-home-only` | Used percentage of the filesystem that holds `/home` |
 | `--gpu-memory-perc` | GPU memory as used/total % |
 | `--schema-dir PATH` | Extension schemas directory (auto-detected when omitted) |
 

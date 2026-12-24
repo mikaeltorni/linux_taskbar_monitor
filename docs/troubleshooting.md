@@ -37,6 +37,11 @@ journalctl -b | grep -E 'Restarted stopped timers|Released stuck'
 Installations made before this recovery was added stay frozen until GNOME is
 reloaded. Re-run `bash install.sh` and reload the Shell to add it.
 
+If the disk icon has no value next to it, no disk is selected for free space.
+Older installs lost the selection when the monitor's preferences were opened on
+a computer where `/home` is not a separate partition. Re-run `bash install.sh`,
+or select the disk's space option in the monitor's preferences.
+
 If left-click opens the popup once and then stops responding, the installed
 `extension.js` predates the `vfunc_event` toggle fix: `PanelMenu.Button` and
 `_clickManager` each toggled the menu for the same click, so the two cancelled
