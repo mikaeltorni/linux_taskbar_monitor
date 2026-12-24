@@ -175,6 +175,7 @@ A full install writes the installer's values again. The [configuration reference
 ## Troubleshooting
 
 - **No readings in the panel:** reload GNOME as described in the quickstart, then run `gnome-extensions info Resource_Monitor@Ory0n`.
+- **Readings freeze or show `--`:** wait about two minutes. The panel restarts its own stopped timers. If it stays frozen, run `bash install.sh` again and reload GNOME.
 - **Missing `curl`, `unzip` or `glib-compile-schemas`:** run `sudo bash install.sh`, or install the packages yourself.
 - **The helper cannot be built:** install Cargo with `sudo apt install cargo`, or install Docker or Podman.
 - **No GPU readings:** check that `nvidia-smi -L` lists your card.
