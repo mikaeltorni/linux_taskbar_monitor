@@ -25,6 +25,18 @@ If GNOME Shell does not show the updated indicator immediately, use the X11
 Alt+F2 `r` reload or, on Wayland, log out and back in. Do not reload GNOME
 Shell extensions from an active Wayland session via destructive shortcuts.
 
+If every reading freezes, or the GPU values stay at `--`, GNOME Shell has
+probably dropped the monitor's timers. The panel checks for this when the clock
+changes, usually once a minute, and restarts them. A reading whose last update
+never finished is retried after 30 seconds. To see whether this happened, run:
+
+```bash
+journalctl -b | grep -E 'Restarted stopped timers|Released stuck'
+```
+
+Installations made before this recovery was added stay frozen until GNOME is
+reloaded. Re-run `bash install.sh` and reload the Shell to add it.
+
 If left-click opens the popup once and then stops responding, the installed
 `extension.js` predates the `vfunc_event` toggle fix: `PanelMenu.Button` and
 `_clickManager` each toggled the menu for the same click, so the two cancelled

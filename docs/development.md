@@ -41,6 +41,9 @@ bash scripts/check.sh
 # Test the installed warning logic with simulated readings (requires gjs)
 bash tests/test_cpu_heat.sh
 
+# Test that stopped panel timers are restarted (requires gjs)
+bash tests/test_timer_recovery.sh
+
 # Build the helper CLI when iterating on patchers
 bash scripts/build_rm_monitor.sh
 
