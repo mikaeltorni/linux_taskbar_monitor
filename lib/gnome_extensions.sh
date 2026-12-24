@@ -423,6 +423,7 @@ _rm_core_stage_extension() {
   # (apply_resource_monitor_refresh_interval), not by core.
   rm_monitor patch-refresh "$staging"
   bash "$SCRIPT_DIR/lib/patch_cpu_heat.sh" "$staging" || exit 1
+  bash "$SCRIPT_DIR/lib/patch_timer_recovery.sh" "$staging" || exit 1
 
   # Pin the version high (9999) so GNOME never auto-updates the EGO-sourced
   # extension over the local patches on shell reload, which previously

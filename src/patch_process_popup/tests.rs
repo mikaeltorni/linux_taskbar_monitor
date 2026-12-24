@@ -176,8 +176,9 @@ fn row_count_is_configurable_globally_and_per_metric() {
     // from the environment on open like TBM_LIVE_MS.
     assert!(METHODS_TEMPLATE.contains("_topRowCount(metric) {"));
     assert!(METHODS_TEMPLATE.contains("this._topEnvRowCount(`TBM_ROWS_${name}`)"));
-    assert!(METHODS_TEMPLATE
-        .contains(r#"return perMetric ?? this._topEnvRowCount("TBM_ROWS") ?? 5;"#));
+    assert!(
+        METHODS_TEMPLATE.contains(r#"return perMetric ?? this._topEnvRowCount("TBM_ROWS") ?? 5;"#)
+    );
     assert!(METHODS_TEMPLATE.contains("const raw = GLib.getenv(variable);"));
     // Out-of-range and unparsable values fall back instead of emptying a
     // section, and the bound keeps the popup off the screen edge.
