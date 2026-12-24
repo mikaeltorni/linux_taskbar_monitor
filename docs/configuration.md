@@ -12,20 +12,26 @@ installer seeds apply only when no persisted file exists yet under
 environment, a shell rc file, `/etc/environment`, or the systemd user
 environment.
 
-| Variable | Meaning | Default | Read / written |
-|---|---|---|---|
-| `TBM` | Top-users popup rolling window in minutes (1–1440) | `10` | read by `install.sh` and `lib/gnome_extensions.sh` (seed), and live by the patched extension popup; persisted to `~/.config/taskbar-system-status-monitor/top-users-window-minutes` |
-| `TBM_CPU_TEMP_MARGIN_C` | CPU warning margin below Tjmax in whole °C (0–999) | `5` | read by `lib/patch_cpu_heat.sh` and `lib/cpuHeat.js` on each install |
-| `TBM_LIVE_MS` | Popup live-refresh interval in ms (100–60000) | `1000` | read live by the patched extension popup (`src/patch_process_popup/template/part2.txt`) |
-| `TBM_ROWS` | Popup rows per section (1–20) | `5` | read live by the patched extension popup (`TBM_ROWS_${section}` per-metric overrides: `TBM_ROWS_CPU`, `TBM_ROWS_RAM`, `TBM_ROWS_DISK`, `TBM_ROWS_NET`, `TBM_ROWS_GPU`, `TBM_ROWS_VRAM`) |
-| `TBM_EXTENSION_ID` | Resource Monitor extension UUID | `Resource_Monitor@Ory0n` | read by `install.sh` and `src/configure.rs` |
-| `TBM_EXTENSION_URL` | EGO zip URL for the extension | pinned v27 URL | read by `install.sh` / `lib/gnome_extensions.sh` |
-| `TBM_EXTENSION_SHA256` | SHA-256 pin for the extension zip (mandatory; override must pair with URL/ID override) | pinned v27 checksum | read by `install.sh` / `lib/gnome_extensions.sh` |
-| `TBM_REFRESH_INTERVAL_MS` | Panel refresh interval in ms (100–2000) | `500` | read by `install.sh` / `lib/gnome_extensions.sh`; persisted to `~/.config/taskbar-system-status-monitor/refresh-interval-ms` |
-| `TBM_SPACING_MODE` | Panel spacing mode, `stable` or `compact` | `stable` | read by `install.sh` / `lib/gnome_extensions.sh`; persisted to `~/.config/taskbar-system-status-monitor/panel-spacing-mode` |
-| `TBM_EXT_DIR` | Installed extension directory (published by `install_resource_monitor_core` for the patch components) | extension path under `~/.local/share/gnome-shell/extensions/` | set/read by `lib/gnome_extensions.sh` |
-| `TBM_BIN` | Prebuilt `rm-monitor` binary path | built `dist/rm-monitor` | read by `lib/rm_monitor_bin.sh` |
-| `TBM_RUST_IMAGE` | Container image for the build fallback | `rust:1.99.1-bookworm` | read by `scripts/build_rm_monitor.sh` |
+| Variable | Default | What it does |
+|---|---|---|
+| `TBM_REFRESH_INTERVAL_MS` | `500` | Time between panel updates in milliseconds (100–2000) |
+| `TBM_SPACING_MODE` | `stable` | Panel spacing: `stable` or `compact` |
+| `TBM` | `10` | Minutes averaged in the top-users popup (1–1440) |
+| `TBM_CPU_TEMP_MARGIN_C` | `5` | Show the CPU temperature this many whole °C below the processor's limit (0–999) |
+| `TBM_ROWS` | `5` | Programs listed in each popup section (1–20) |
+| `TBM_ROWS_CPU`, `TBM_ROWS_RAM`, `TBM_ROWS_DISK`, `TBM_ROWS_NET`, `TBM_ROWS_GPU`, `TBM_ROWS_VRAM` | `TBM_ROWS` | Programs listed in that one section |
+| `TBM_LIVE_MS` | `1000` | Time between popup updates in milliseconds (100–60000) |
+| `TBM_EXTENSION_URL` | pinned v27 download | Install a different Resource Monitor download; also set the checksum below. Other versions are untested |
+| `TBM_EXTENSION_SHA256` | checksum of the pinned download | SHA-256 checksum the download must match |
+| `TBM_EXTENSION_ID` | `Resource_Monitor@Ory0n` | Extension ID of a replacement download; also set the checksum |
+| `TBM_BIN` | builds `dist/rm-monitor` | Use an already built helper program |
+| `TBM_RUST_IMAGE` | `rust:1.99.1-bookworm` | Container image used to build the helper with Docker or Podman |
+
+Set installer variables in front of the command, for example
+`TBM_CPU_TEMP_MARGIN_C=30 bash install.sh --default`. GNOME Shell itself reads
+`TBM_ROWS`, the `TBM_ROWS_*` variables and `TBM_LIVE_MS`. Put those in
+`~/.config/environment.d/taskbar-monitor.conf`, one `NAME=value` per line, then
+log out and back in.
 
 Generic system variables (`PATH`, `HOME`, `XDG_*`, …) and toolchain variables
 (`CARGO_TARGET_DIR`, `CARGO_HOME`, `RUSTUP_HOME`) are not owned by this
@@ -49,6 +55,7 @@ installer menu:
 | `panel-spacing-mode` | `stable` or `compact` |
 | `top-users-window-minutes` | Left-click top-users popup time window (1–1440, default 10) |
 | `window-rules-skipped-x11` | Marker written when the Wayland-only `window_rules` component is skipped on X11 |
+
 ## GSettings keys written by the mandatory core
 
 All keys belong to the schema `org.gnome.shell.extensions.resource-monitor`

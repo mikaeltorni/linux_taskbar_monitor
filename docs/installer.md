@@ -148,6 +148,34 @@ bash install.sh --select rm_refresh_interval
 bash install.sh --detect
 bash install.sh --uninstall rm_refresh_interval
 ```
+
+## Remove a feature or the whole project
+
+`--uninstall` works only for these components:
+
+- `rm_refresh_interval` returns to an update every 2 seconds.
+- `window_rules` removes the separate window-rules extension.
+
+Every other component changes the monitor's own files, so `--uninstall` stops
+with an error for it. Install again with only the components you want to keep:
+
+```bash
+bash install.sh --select rm_refresh_interval,rm_vram,rm_per_disk
+```
+
+To remove the whole monitor and its saved choices:
+
+```bash
+bash install.sh --uninstall window_rules   # only if you installed it
+gnome-extensions disable Resource_Monitor@Ory0n
+gnome-extensions uninstall Resource_Monitor@Ory0n
+rm -r ~/.config/taskbar-system-status-monitor
+```
+
+Log out and back in afterwards. A small settings description stays in
+`~/.local/share/glib-2.0/schemas` and has no effect without the extension. Ubuntu
+packages installed with `sudo` also stay.
+
 ## Independent public setup entrypoint
 
 Use one installer action per invocation, with its documented operands. Missing
@@ -211,6 +239,15 @@ entry all use `linux_taskbar_monitor`. Existing clones can update their
 ## Extended Features
 
 This repo also manages the Wayland **Window Rules Extension**
-(`app-rules@local`). Desktop-wide behaviors such as Dash-to-Panel, PWA icons,
+(`app-rules@local`). It can open chosen apps on a
+fixed workspace or show them on every workspace. It starts with no rules. With
+the monitor already installed, run `bash install.sh --reconfigure window_rules`
+on Wayland to add it. Do not use `--select window_rules` alone, because that
+reinstalls the monitor without its other features. Then edit the `RULES` list in
+`~/.local/share/gnome-shell/extensions/app-rules@local/extension.js`, following
+the examples in that file, then log out and back in. Installing the component
+again overwrites your list, so keep a copy. On X11 the installer skips it.
+
+Desktop-wide behaviors such as Dash-to-Panel, PWA icons,
 and auto-move-windows live in other repositories when used as part of a larger
 desktop setup.
