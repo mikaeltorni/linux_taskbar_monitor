@@ -12,8 +12,7 @@
 //!
 //! Every edit is version-tolerant: known older patched forms are migrated in
 //! place, so re-running the patcher across revisions converges instead of
-//! failing. The colour math mirrors [`crate::gradient_colors`], which owns the
-//! tested Rust definition of the same gradient.
+//! failing. `tests/test_gradient_colors.sh` runs the injected colour math.
 
 mod js_edit;
 mod migrate;

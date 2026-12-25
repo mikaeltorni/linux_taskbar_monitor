@@ -101,9 +101,11 @@ run_component_tests() {
   log "bash tests/test_window_rules.sh"
   bash "$REPO_ROOT/tests/test_window_rules.sh"
   if ! command -v gjs >/dev/null 2>&1; then
-    log "gjs not found; skipping the CPU heat and timer recovery tests"
+    log "gjs not found; skipping the colour, CPU heat and timer recovery tests"
     return 0
   fi
+  log "bash tests/test_gradient_colors.sh"
+  bash "$REPO_ROOT/tests/test_gradient_colors.sh"
   log "bash tests/test_cpu_heat.sh"
   bash "$REPO_ROOT/tests/test_cpu_heat.sh"
   log "bash tests/test_timer_recovery.sh"

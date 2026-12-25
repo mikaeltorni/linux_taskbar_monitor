@@ -240,7 +240,6 @@ pub(crate) const SPACE_USED_PATCHED_REFRESH_UPDATE: &str = r#"          const pr
           );"#;
 
 /// Green -> yellow -> red disk usage colour helper injected into refreshers.js.
-/// Mirrors [`crate::gradient_colors::get_disk_usage_percent_style`].
 pub(crate) const DISK_USAGE_STYLE_HELPER: &str = r#"function getDiskUsagePercentStyle(value) {
   if (!Number.isFinite(value)) {
     return "";
@@ -254,7 +253,6 @@ pub(crate) const DISK_USAGE_STYLE_HELPER: &str = r#"function getDiskUsagePercent
 }"#;
 
 /// Red -> yellow -> green free-space helper injected into refreshers.js.
-/// Mirrors [`crate::gradient_colors::get_disk_free_space_style`].
 pub(crate) const DISK_FREE_SPACE_STYLE_HELPER: &str = r#"function getDiskFreeSpaceStyle(available, total) {
   if (!Number.isFinite(available) || !Number.isFinite(total) || total <= 0) {
     return "";
