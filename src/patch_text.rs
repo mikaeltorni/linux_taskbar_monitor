@@ -13,6 +13,60 @@ use thiserror::Error;
 #[error("Could not find target code in {0}")]
 pub struct PatchTargetMissing(pub String);
 
+/// A transform that inserts code into one extension file.
+pub type Placement = fn(&str) -> Result<String, PatchTargetMissing>;
+
+/// Insert whole lines before every line that contains `anchor`.
+/// Parameters: text - file contents; anchor - text to find; lines - newline-terminated code.
+/// Returns: patched contents, or the anchor when no line contains it.
+pub fn insert_before_line(
+    text: &str,
+    anchor: &str,
+    lines: &str,
+) -> Result<String, PatchTargetMissing> {
+    crate::logging::debug(format!("insert_before_line anchor={anchor}"));
+    insert_beside_line(text, anchor, |line| format!("{lines}{line}"))
+}
+
+/// Insert whole lines after every line that contains `anchor`.
+/// Parameters: text - file contents; anchor - text to find; lines - newline-terminated code.
+/// Returns: patched contents, or the anchor when no line contains it.
+pub fn insert_after_line(
+    text: &str,
+    anchor: &str,
+    lines: &str,
+) -> Result<String, PatchTargetMissing> {
+    crate::logging::debug(format!("insert_after_line anchor={anchor}"));
+    insert_beside_line(text, anchor, |line| {
+        let end = if line.ends_with('\n') { "" } else { "\n" };
+        format!("{line}{end}{lines}")
+    })
+}
+
+/// Rewrite every line that contains `anchor`.
+/// Parameters: text - file contents; anchor - text to find; rewrite - builds the new line.
+/// Returns: patched contents, or the anchor when no line contains it.
+fn insert_beside_line(
+    text: &str,
+    anchor: &str,
+    rewrite: impl Fn(&str) -> String,
+) -> Result<String, PatchTargetMissing> {
+    crate::logging::debug(format!("insert_beside_line anchor={anchor}"));
+    if !text.contains(anchor) {
+        return Err(PatchTargetMissing(anchor.to_string()));
+    }
+    Ok(text
+        .split_inclusive('\n')
+        .map(|line| {
+            if line.contains(anchor) {
+                rewrite(line)
+            } else {
+                line.to_string()
+            }
+        })
+        .collect())
+}
+
 /// Compute the sibling `.tmp` path used by [`write_atomic`] and
 /// [`write_atomic_batch`] for `path`.
 fn tmp_sibling(path: &Path) -> PathBuf {

@@ -2,6 +2,7 @@
 set -eu
 unset TBM_CPU_TEMP_MARGIN_C
 cd "$(dirname "$0")/.."
+rm_monitor=$(bash scripts/build_rm_monitor.sh --print)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage"/{panel,services}
@@ -14,7 +15,7 @@ JS
 echo "        if (sensorPathByName.size === 0) {" > "$stage/extension.js"
 echo "export function refreshCpuValue(indicator) {" > "$stage/services/refreshers.js"
 for pass in 1 2; do
-  bash lib/patch_cpu_heat.sh "$stage"
+  "$rm_monitor" patch-cpu-heat "$stage"
 done
 test "$(grep -c 'addChild(indicator._cpuHeat)' "$gui")" = 1
 grep -A1 'addChild(indicator._cpuHeat)' "$gui" | grep -F 'addChild(indicator._cpuValue)'
@@ -23,11 +24,11 @@ test "$(grep -c 'installCpuHeat(this, sensorPathByName)' "$stage/extension.js")"
 test "$(grep -c 'indicator._refreshHeat?.()' "$stage/services/refreshers.js")" = 1
 cp tests/cpu_heat.js "$stage/test.js"
 gjs -m "$stage/test.js"
-TBM_CPU_TEMP_MARGIN_C=30 bash lib/patch_cpu_heat.sh "$stage"
+"$rm_monitor" patch-cpu-heat --margin 30 "$stage"
 gjs -m "$stage/test.js" 30
 TBM_CPU_TEMP_MARGIN_C=5 gjs -m "$stage/test.js"
 for invalid in -1 abc '3;4'; do
-  if TBM_CPU_TEMP_MARGIN_C="$invalid" bash lib/patch_cpu_heat.sh "$stage"; then
+  if "$rm_monitor" patch-cpu-heat --margin "$invalid" "$stage"; then
     echo "Unexpectedly accepted $invalid" >&2
     exit 1
   fi

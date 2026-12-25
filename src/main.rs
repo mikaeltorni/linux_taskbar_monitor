@@ -17,6 +17,7 @@ mod gradient_colors;
 mod gsettings_strv;
 mod logging;
 mod patch_colors;
+mod patch_cpu_heat;
 mod patch_disk;
 mod patch_eth_icon;
 mod patch_file;
@@ -26,6 +27,7 @@ mod patch_process_popup;
 mod patch_refresh;
 mod patch_stable_width;
 mod patch_text;
+mod patch_timer_recovery;
 mod patch_vram;
 mod report_cuda;
 mod settings;
@@ -154,6 +156,19 @@ enum Command {
         /// Installed Resource Monitor extension directory.
         extension_dir: PathBuf,
     },
+    /// Show the CPU temperature when it nears the processor's limit.
+    PatchCpuHeat {
+        /// Degrees Celsius below the limit at which it appears (0-999).
+        #[arg(long, default_value = patch_cpu_heat::DEFAULT_MARGIN, allow_hyphen_values = true, value_parser = patch_cpu_heat::parse_margin)]
+        margin: u16,
+        /// Extracted Resource Monitor extension directory.
+        extension_dir: PathBuf,
+    },
+    /// Restart panel timers that stop while the extension stays loaded.
+    PatchTimerRecovery {
+        /// Extracted or installed Resource Monitor extension directory.
+        extension_dir: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -196,6 +211,11 @@ fn main() -> ExitCode {
         Command::PatchStableWidth { mode, containers } => {
             patch_stable_width::run(&mode, &containers)
         }
+        Command::PatchCpuHeat {
+            margin,
+            extension_dir,
+        } => patch_cpu_heat::run(&extension_dir, margin),
+        Command::PatchTimerRecovery { extension_dir } => patch_timer_recovery::run(&extension_dir),
         Command::PatchFlash {
             ram_free_percent,
             disk_free_percent,
@@ -230,6 +250,8 @@ mod tests {
             vec!["rm-monitor", "gsettings-strv", "append", "value"],
             vec!["rm-monitor", "gsettings-strv", "remove", "value"],
             vec!["rm-monitor", "report-cuda-devices"],
+            vec!["rm-monitor", "patch-cpu-heat", "--margin", "30", "/ext"],
+            vec!["rm-monitor", "patch-timer-recovery", "/ext"],
             vec![
                 "rm-monitor",
                 "configure-resource-monitor",

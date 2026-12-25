@@ -422,8 +422,8 @@ _rm_core_stage_extension() {
   # The live refreshtime value is owned by the rm_refresh_interval component
   # (apply_resource_monitor_refresh_interval), not by core.
   rm_monitor patch-refresh "$staging"
-  bash "$SCRIPT_DIR/lib/patch_cpu_heat.sh" "$staging" || exit 1
-  bash "$SCRIPT_DIR/lib/patch_timer_recovery.sh" "$staging" || exit 1
+  rm_monitor patch-cpu-heat --margin "${TBM_CPU_TEMP_MARGIN_C:-5}" "$staging" || exit 1
+  rm_monitor patch-timer-recovery "$staging" || exit 1
 
   # Pin the version high (9999) so GNOME never auto-updates the EGO-sourced
   # extension over the local patches on shell reload, which previously

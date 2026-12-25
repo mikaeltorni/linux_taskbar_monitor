@@ -2,11 +2,12 @@
 # Check that stopped Resource Monitor timers are restarted and the patch is idempotent.
 set -eu
 cd "$(dirname "$0")/.."
+rm_monitor=$(bash scripts/build_rm_monitor.sh --print)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 printf '%s\n' 'this._refreshTaskRunner = new RefreshTaskRunner();' > "$stage/extension.js"
 for pass in 1 2; do
-  bash lib/patch_timer_recovery.sh "$stage"
+  "$rm_monitor" patch-timer-recovery "$stage"
 done
 test "$(grep -c 'installTimerRecovery(this);' "$stage/extension.js")" = 1
 test "$(grep -c '^import {installTimerRecovery}' "$stage/extension.js")" = 1
@@ -18,7 +19,7 @@ for message in 'Restarted stopped timers: _mainTimer' 'Released stuck task: gpu'
 done
 
 printf '%s\n' 'unrelated' > "$stage/extension.js"
-if bash lib/patch_timer_recovery.sh "$stage"; then
+if "$rm_monitor" patch-timer-recovery "$stage"; then
   echo "accepted an extension without the task runner" >&2
   exit 1
 fi
