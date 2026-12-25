@@ -33,6 +33,7 @@ mod patch_timer_recovery;
 mod patch_vram;
 mod report_cuda;
 mod settings;
+mod window_rules;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -169,6 +170,11 @@ enum Command {
         /// Extracted Resource Monitor extension directory.
         extension_dir: PathBuf,
     },
+    /// Write the Wayland window-rules extension with an empty rule list.
+    InstallWindowRules {
+        /// Extension directory to create or refresh.
+        extension_dir: PathBuf,
+    },
     /// Restart panel timers that stop while the extension stays loaded.
     PatchTimerRecovery {
         /// Extracted or installed Resource Monitor extension directory.
@@ -238,6 +244,7 @@ fn main() -> ExitCode {
             margin,
             extension_dir,
         } => patch_cpu_heat::run(&extension_dir, margin),
+        Command::InstallWindowRules { extension_dir } => window_rules::run(&extension_dir),
         Command::PatchTimerRecovery { extension_dir } => patch_timer_recovery::run(&extension_dir),
         Command::InstallCore(request) => install_core::run(&request),
         Command::ApplyPanelWidths {
@@ -306,6 +313,7 @@ mod tests {
                 "/ext",
             ],
             vec!["rm-monitor", "patch-cpu-heat", "--margin", "30", "/ext"],
+            vec!["rm-monitor", "install-window-rules", "ext"],
             vec!["rm-monitor", "patch-timer-recovery", "/ext"],
             vec![
                 "rm-monitor",
