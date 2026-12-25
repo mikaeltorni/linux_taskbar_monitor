@@ -140,7 +140,7 @@ and the `tempN_crit` limit for Package id 0. For AMD, the installer uses
 
 An unavailable sensor or unknown limit leaves the warning hidden. No extra
 sensor package or configuration is required. The core runs
-`bash lib/patch_cpu_heat.sh EXT_DIR` on the extracted Resource Monitor tree
+`rm-monitor patch-cpu-heat EXT_DIR` on the extracted Resource Monitor tree
 before publishing it.
 
 ## Low-resource flashing

@@ -13,10 +13,12 @@ mod configure;
 mod disks;
 #[cfg(test)]
 mod env_test_lock;
-mod gradient_colors;
 mod gsettings_strv;
+mod install_core;
 mod logging;
+mod panel_settings;
 mod patch_colors;
+mod patch_cpu_heat;
 mod patch_disk;
 mod patch_eth_icon;
 mod patch_file;
@@ -26,14 +28,19 @@ mod patch_process_popup;
 mod patch_refresh;
 mod patch_stable_width;
 mod patch_text;
+mod patch_timer_recovery;
 mod patch_vram;
 mod report_cuda;
 mod settings;
+mod window_rules;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+
+/// Resource Monitor GSettings schema.
+const SCHEMA: &str = "org.gnome.shell.extensions.resource-monitor";
 
 #[derive(Parser)]
 #[command(
@@ -154,6 +161,42 @@ enum Command {
         /// Installed Resource Monitor extension directory.
         extension_dir: PathBuf,
     },
+    /// Show the CPU temperature when it nears the processor's limit.
+    PatchCpuHeat {
+        /// Degrees Celsius below the limit at which it appears (0-999).
+        #[arg(long, default_value = patch_cpu_heat::DEFAULT_MARGIN, allow_hyphen_values = true, value_parser = patch_cpu_heat::parse_margin)]
+        margin: u16,
+        /// Extracted Resource Monitor extension directory.
+        extension_dir: PathBuf,
+    },
+    /// Write the Wayland window-rules extension with an empty rule list.
+    InstallWindowRules {
+        /// Extension directory to create or refresh.
+        extension_dir: PathBuf,
+    },
+    /// Restart panel timers that stop while the extension stays loaded.
+    PatchTimerRecovery {
+        /// Extracted or installed Resource Monitor extension directory.
+        extension_dir: PathBuf,
+    },
+    /// Download, verify, patch, publish and configure the extension.
+    InstallCore(install_core::CoreInstall),
+    /// Reserve or release the width of the panel values.
+    ApplyPanelWidths {
+        /// Whether values keep a reserved width.
+        #[arg(long, value_enum)]
+        mode: panel_settings::Spacing,
+        /// Installed Resource Monitor extension directory.
+        extension_dir: PathBuf,
+    },
+    /// Set how often the panel refreshes.
+    ApplyRefreshInterval {
+        /// Interval in milliseconds.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(100..=2000))]
+        milliseconds: u32,
+        /// Installed Resource Monitor extension directory.
+        extension_dir: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -196,6 +239,21 @@ fn main() -> ExitCode {
         Command::PatchStableWidth { mode, containers } => {
             patch_stable_width::run(&mode, &containers)
         }
+        Command::PatchCpuHeat {
+            margin,
+            extension_dir,
+        } => patch_cpu_heat::run(&extension_dir, margin),
+        Command::InstallWindowRules { extension_dir } => window_rules::run(&extension_dir),
+        Command::PatchTimerRecovery { extension_dir } => patch_timer_recovery::run(&extension_dir),
+        Command::InstallCore(request) => install_core::run(&request),
+        Command::ApplyPanelWidths {
+            mode,
+            extension_dir,
+        } => i32::from(!panel_settings::apply_widths(&extension_dir, mode)),
+        Command::ApplyRefreshInterval {
+            milliseconds,
+            extension_dir,
+        } => panel_settings::run_refresh_interval(&extension_dir, milliseconds),
         Command::PatchFlash {
             ram_free_percent,
             disk_free_percent,
@@ -230,6 +288,32 @@ mod tests {
             vec!["rm-monitor", "gsettings-strv", "append", "value"],
             vec!["rm-monitor", "gsettings-strv", "remove", "value"],
             vec!["rm-monitor", "report-cuda-devices"],
+            vec![
+                "rm-monitor",
+                "install-core",
+                "--url",
+                "u",
+                "--sha256",
+                "s",
+                "/ext",
+            ],
+            vec![
+                "rm-monitor",
+                "apply-panel-widths",
+                "--mode",
+                "compact",
+                "/ext",
+            ],
+            vec![
+                "rm-monitor",
+                "apply-refresh-interval",
+                "--milliseconds",
+                "500",
+                "/ext",
+            ],
+            vec!["rm-monitor", "patch-cpu-heat", "--margin", "30", "/ext"],
+            vec!["rm-monitor", "install-window-rules", "ext"],
+            vec!["rm-monitor", "patch-timer-recovery", "/ext"],
             vec![
                 "rm-monitor",
                 "configure-resource-monitor",

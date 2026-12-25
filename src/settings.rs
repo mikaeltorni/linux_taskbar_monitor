@@ -165,7 +165,7 @@ pub struct DisplayMode {
     pub disk_space_perc_home_only: bool,
 }
 
-fn gsettings_set(ext_dir: &str, schema: &str, key: &str, value: &str) -> Vec<String> {
+pub fn gsettings_set(ext_dir: &str, schema: &str, key: &str, value: &str) -> Vec<String> {
     vec![
         "gsettings".to_string(),
         "--schemadir".to_string(),
@@ -286,7 +286,7 @@ pub fn apply_settings(args: &[String]) -> bool {
                     eprintln!("gsettings command timed out");
                     return false;
                 }
-                std::thread::sleep(Duration::from_millis(25));
+                std::thread::sleep(Duration::from_millis(1));
             }
             Err(err) => {
                 let message = format!("Unexpected error running gsettings: {err}");

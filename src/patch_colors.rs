@@ -8,21 +8,25 @@
 //! 2. Override `_getUsageColor` with a gradient-based implementation that uses
 //!    those markers to select the correct gradient.
 //!
-//! The gradient ranges come from [`crate::gradient_colors`] so the values
-//! interpolated into the injected support block have a single definition. The
-//! math itself is duplicated as a self-contained JavaScript block because GNOME
-//! Shell (GJS) cannot import Rust or Node modules at runtime.
+//! The gradient math is JavaScript because it runs inside GNOME Shell.
+//! `tests/test_gradient_colors.sh` runs the injected code.
 
 use std::path::Path;
 
 use thiserror::Error;
 
-use crate::gradient_colors::{
-    DISK_USAGE_MAX_PERCENT, ETHERNET_MAX_MBPS, GPU_MEMORY_MAX_GB, RAM_MAX_GB,
-};
 use crate::logging;
 use crate::patch_file;
 use crate::patch_text;
+
+/// Maximum Ethernet/WLAN throughput for color gradient, in displayed Mbps.
+const ETHERNET_MAX_MBPS: i64 = 2000;
+/// Maximum RAM for color gradient, in GB.
+const RAM_MAX_GB: i64 = 64;
+/// Maximum disk usage percentage for color gradient.
+const DISK_USAGE_MAX_PERCENT: i64 = 100;
+/// Maximum GPU memory (VRAM) for color gradient, in GB.
+const GPU_MEMORY_MAX_GB: i64 = 24;
 
 /// Presence of this identifier means the gradient patch is already applied.
 const ALREADY_PATCHED_MARKER: &str = "_gradientGetUsageColor";
@@ -318,8 +322,8 @@ const IDENTITY_DETECTION: &str = r#"      if (colors === this._diskSpaceColors) 
 
 /// Build the self-contained gradient support block injected into `extension.js`.
 ///
-/// The four range constants come from [`crate::gradient_colors`] so the Rust
-/// tests and the injected JavaScript can never disagree.
+/// Parameters: none.
+/// Returns: the JavaScript constants and functions.
 pub fn support_block() -> String {
     format!(
         "// ── Gradient color support (patched by rm-monitor patch-colors) ──\n\

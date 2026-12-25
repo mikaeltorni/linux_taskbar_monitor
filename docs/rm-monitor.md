@@ -19,6 +19,12 @@
 | `patch-eth-icon` | Hide ethernet icon, keep Mbps |
 | `patch-process-popup` | Left-click top-users popup; `--window-minutes N` |
 | `patch-flash` | Slow RAM/disk low-resource flashing; `--ram-free-percent N` (15), `--disk-free-percent N` (5), `--interval-ms N` (1000), `--dim-opacity N` (128) |
+| `patch-cpu-heat` | CPU temperature near the limit; `--margin N` (5) |
+| `patch-timer-recovery` | Restart panel timers that stop |
+| `install-window-rules <ext-dir>` | Write the Wayland window-rules extension |
+| `install-core` | Download, verify, patch, publish and configure the extension |
+| `apply-panel-widths` | Reserve or release value widths; `--mode stable\|compact` |
+| `apply-refresh-interval` | Refresh interval; `--milliseconds N` (100–2000) |
 | `patch-stable-width` | `--mode stable\|compact` reserved widths |
 
 `configure-resource-monitor` flags:

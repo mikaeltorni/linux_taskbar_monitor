@@ -10,27 +10,12 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
 
-def test_core_fails_when_metadata_pin_fails():
-    """Version pin must not be soft-skipped; EGO overwrite depends on it."""
-    core = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
-    helper = (ROOT_DIR / "lib" / "extension_installation.sh").read_text(
-        encoding="utf-8"
-    )
-    assert 'patch_extension_metadata "$staging" metadata.json "$shell_version" 9999' in core
-    assert "9999 || true" not in core
-    # Empty/zero shell version must hard-fail before the pin call.
-    assert 'could not parse GNOME Shell version' in core
-    assert '[ "$shell_version" = "0" ]' in core
-    # Parse and staged patch/pin must happen before the destructive live replace.
-    assert core.index("could not parse GNOME Shell version") < core.index(
-        'mv "$ext_dir" "$backup_dir"'
-    )
-    assert core.index('patch_extension_metadata "$staging"') < core.index(
-        'mv "$ext_dir" "$backup_dir"'
-    )
-    assert 'staging="$tmpdir/staging"' in core
-    assert "ERROR: metadata.json not found" in helper
-    assert "WARNING: metadata.json not found" not in helper
+def test_documentation_and_manifest_describe_the_installer():
+    """Document the platform limits and keep the repository's public identity.
+
+    Parameters: none. Returns: None.
+    """
+    print("parameters=none")
     readme = (ROOT_DIR / "README.md").read_text(encoding="utf-8")
     installer_doc = (ROOT_DIR / "docs" / "installer.md").read_text(encoding="utf-8")
     assert "gnome-shell" in installer_doc
@@ -47,37 +32,7 @@ def test_core_fails_when_metadata_pin_fails():
     )
     assert 'ISC_REPO_NAME="linux_taskbar_monitor"' in components
     assert 'ISC_REPO_LABEL="Linux Taskbar Monitor"' in components
-
-
-def test_core_publishes_via_new_dir_then_rename():
-    """Live replace must move the old tree aside, not rm it before publish."""
-    core = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
-    assert 'publish_dir="${ext_dir}.new"' in core
-    assert 'backup_dir="${ext_dir}.old"' in core
-    assert 'mv "$publish_dir" "$ext_dir"' in core
-    assert 'mv "$ext_dir" "$backup_dir"' in core
-    # Never delete the only good tree before the replacement is in place.
-    assert 'rm -rf "$ext_dir"' not in core.split("sync_resource_monitor_user_schema")[0]
-    assert core.index('cp -a "$staging/." "$publish_dir/"') < core.index(
-        'mv "$ext_dir" "$backup_dir"'
-    )
-    assert core.index('mv "$ext_dir" "$backup_dir"') < core.index(
-        'mv "$publish_dir" "$ext_dir"'
-    )
-
-
-def test_gnome_extension_module_installs_resource_monitor():
-    """Resource Monitor core should patch and configure the downloaded extension."""
-    source = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
-
-    assert "install_resource_monitor_core()" in source
-    assert "rm_monitor patch-refresh" in source
-    assert "glib-compile-schemas" in source
-    # Refresh interval is configured through the persisted millisecond setting.
-    assert 'resource_monitor_refresh_seconds' in source
-    assert "curl -fL" in source
-    assert "netethstatus false" not in source
-    assert "rm_monitor configure-resource-monitor" in source
+    print(None)
 
 
 def test_refresh_interval_is_exposed_as_nested_installer_configuration():
@@ -208,75 +163,6 @@ def test_install_runs_core_before_component_selection():
     )
 
 
-def test_core_reserves_tight_stable_per_value_widths():
-    """Value labels get snug fixed widths in stable mode so the taskbar does not shift.
-    Parameters: none
-    Returns: None
-    """
-    print("parameters=none")
-    core = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
-
-    # The default (stable) spacing reserves a tight width per value: sized to the
-    # widest reading at the configured units, not a generous buffer. CPU 0-100
-    # (3 digits, "100"=24px) -> 24, RAM GB (2) -> 20, disk free GB (3) -> 36, GPU
-    # usage 3 -> 24 (VRAM 2 is split off to its own snug width by rm_panel_spacing),
-    # ethernet down|up (3|3) -> 60. compact mode sets these widths to 0 instead.
-    stable_expected = {
-        "cpuwidth 24",
-        "ramwidth 20",
-        "diskspacewidth 36",
-        "netethwidth 60",
-        "gpuwidth 24",
-    }
-    compact_expected = {
-        "cpuwidth 0",
-        "ramwidth 0",
-        "diskspacewidth 0",
-        "netethwidth 0",
-        "gpuwidth 0",
-    }
-    for key_width in stable_expected:
-        assert (
-            f"org.gnome.shell.extensions.resource-monitor {key_width}" in core
-        ), key_width
-    for key_width in compact_expected:
-        assert (
-            f"org.gnome.shell.extensions.resource-monitor {key_width}" in core
-        ), key_width
-
-    # The spacing mode selects between them via the shared width helper.
-    assert "resource_monitor_spacing_mode" in core
-    assert "apply_resource_monitor_width_gsettings" in core
-    assert 'apply_resource_monitor_width_gsettings "$ext_dir" "$(resource_monitor_spacing_mode)"' in core
-
-    # Network traffic occupies the rightmost slot.
-    order = "['cpu', 'ram', 'stats', 'space', 'wlan', 'gpu', 'eth']"
-    assert f'itemsposition "{order}"' in core
-
-    # The reservations live in the mandatory core, not a deselectable component.
-    components = (ROOT_DIR / "installer" / "components.sh").read_text(encoding="utf-8")
-    for key in (
-        "cpuwidth",
-        "ramwidth",
-        "netethwidth",
-        "gpuwidth",
-        "diskspacewidth",
-    ):
-        assert key not in components, f"{key} must not be a component toggle"
-    print(None)
-
-
-def test_core_keeps_only_the_primary_network_column():
-    """The core keeps the existing primary network reading without a duplicate Wi-Fi column."""
-    core = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
-
-    schema = "org.gnome.shell.extensions.resource-monitor"
-    assert f"{schema} netethstatus true" in core
-    assert f"{schema} netwlanstatus false" in core
-    assert f"{schema} netautohidestatus true" in core
-    assert f"{schema} netwlanstatus true" not in core
-
-
 def test_panel_spacing_is_a_selectable_component():
     """Panel spacing (stable/compact) is a configurable component that drives the patch."""
     lib = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
@@ -347,14 +233,6 @@ def test_installer_apt_installs_runtime_deps():
     install = (ROOT_DIR / "install.sh").read_text(encoding="utf-8")
     assert "ensure_runtime_deps" in install
     assert "apt_install curl unzip libglib2.0-bin" in install
-    core = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
-    # Zip integrity verification is MANDATORY: an unset/empty pin must
-    # hard-fail (fail closed), never warn-and-skip.
-    assert "skipping zip integrity check" not in core
-    assert "TBM_EXTENSION_SHA256 is unset or empty" in core
-    assert "refusing to install an unverified Resource Monitor zip" in core
-    assert "sha256sum -c -" in core
-    assert "SHA-256 mismatch" in core
     # The pinned default hash stays in install.sh as a plain constant and cannot
     # be emptied silently.
     assert (
@@ -432,43 +310,6 @@ def test_unpaired_resource_monitor_overrides_fail_closed():
         )
         assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
         assert default_sha in (ROOT_DIR / "install.sh").read_text(encoding="utf-8")
-
-
-def test_core_syncs_user_schema_for_refreshtime():
-    """Patched double refreshtime schema must be mirrored into user glib schemas."""
-    core = (ROOT_DIR / "lib" / "gnome_extensions.sh").read_text(encoding="utf-8")
-    assert "sync_resource_monitor_user_schema() {" in core
-    # Hard-fail on missing src / compile failure (no soft WARN+return 0).
-    sync_fn = core.split("sync_resource_monitor_user_schema() {")[1].split("\n}\n")[0]
-    assert "return 1" in sync_fn
-    assert "WARN: extension schema missing" not in sync_fn
-    # Scope to install_resource_monitor_core so apply_* call sites do not confuse order.
-    core_fn = core.split("install_resource_monitor_core()")[1].split(
-        "# ── Optional Resource Monitor tweaks"
-    )[0]
-    publish_mv = core_fn.index('mv "$publish_dir" "$ext_dir"')
-    sync_call = core_fn.index('sync_resource_monitor_user_schema "$ext_dir" || return 1')
-    assert publish_mv < sync_call
-    # Live refreshtime is owned by rm_refresh_interval, not core.
-    assert (
-        'ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor refreshtime'
-        not in core_fn
-    )
-    apply_fn = core.split("apply_resource_monitor_refresh_interval() {")[1].split("\n}\n")[0]
-    assert (
-        'set org.gnome.shell.extensions.resource-monitor refreshtime' in apply_fn
-    )
-    assert "persist_resource_monitor_refresh_interval" in apply_fn
-    assert "glib-2.0/schemas" in core
-    assert "org.gnome.shell.extensions.resource-monitor.gschema.xml" in core
-    assert "uninstall_rm_refresh_interval" in (
-        ROOT_DIR / "lib" / "lifecycle.sh"
-    ).read_text(encoding="utf-8")
-    assert "uninstall_rm_refresh_interval" in (
-        ROOT_DIR / "installer" / "components.sh"
-    ).read_text(encoding="utf-8")
-    agents = (ROOT_DIR / "AGENTS.md").read_text(encoding="utf-8")
-    assert "glib-2.0/schemas" in agents
 
 
 def test_select_unknown_aborts_at_runtime_before_core_banner():

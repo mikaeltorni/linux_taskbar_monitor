@@ -28,7 +28,9 @@
 the first failure: (1) `cargo fmt --all -- --check`, (2) `cargo clippy
 --locked --all-targets -- -D warnings`, (3) `cargo test --locked`,
 (4) `bash -n` on every shell script, (5) `python3 -m pytest tests -q`,
-(6) `bash tests/test_lifecycle.sh` (component detect lifecycle regressions).
+(6) `bash tests/test_lifecycle.sh` (component detect lifecycle regressions),
+(7) the framework override and window-rules tests, and (8) the colour, CPU heat
+and timer recovery tests when `gjs` is installed.
 The individual Python checks (`tests/check_argument_arity.py`,
 `check_standalone_public.py`, `check_export_stream.py`, `check_menu_cancel.py`,
 `check_vm_menu_preserves.py` with `MT_STACK_VM_TEST=1`) are covered by the
@@ -37,6 +39,9 @@ pytest step.
 ```bash
 # Full local / CI gate (fmt, clippy, cargo test, bash -n, pytest, lifecycle)
 bash scripts/check.sh
+
+# Test the injected colour functions (requires gjs)
+bash tests/test_gradient_colors.sh
 
 # Test the installed warning logic with simulated readings (requires gjs)
 bash tests/test_cpu_heat.sh

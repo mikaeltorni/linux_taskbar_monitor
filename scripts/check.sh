@@ -97,6 +97,21 @@ run_framework_override_test() {
   bash "$REPO_ROOT/tests/test_framework_override.sh"
 }
 
+run_component_tests() {
+  log "bash tests/test_window_rules.sh"
+  bash "$REPO_ROOT/tests/test_window_rules.sh"
+  if ! command -v gjs >/dev/null 2>&1; then
+    log "gjs not found; skipping the colour, CPU heat and timer recovery tests"
+    return 0
+  fi
+  log "bash tests/test_gradient_colors.sh"
+  bash "$REPO_ROOT/tests/test_gradient_colors.sh"
+  log "bash tests/test_cpu_heat.sh"
+  bash "$REPO_ROOT/tests/test_cpu_heat.sh"
+  log "bash tests/test_timer_recovery.sh"
+  bash "$REPO_ROOT/tests/test_timer_recovery.sh"
+}
+
 main() {
   ensure_cargo_on_path || {
     log "cargo not found (install rustup or apt install cargo)"
@@ -110,6 +125,7 @@ main() {
   run_pytest
   run_lifecycle_test
   run_framework_override_test
+  run_component_tests
 
   log "All checks passed."
 }
