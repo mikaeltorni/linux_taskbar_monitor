@@ -75,7 +75,7 @@ inside the installed extension directory. The core writes:
 | `gpustatus` / `gpumemoryunit` / `gpumemoryunitmeasure` / `gpumemorymonitor` / `gpudisplaydevicename` | `true` / `'numeric'` / `'auto'` / `'used'` / `false` | GPU shown when an NVIDIA device is detected |
 | `gpudeviceslist` | `rm-monitor report-cuda-devices` output | Detected NVIDIA GPU UUIDs (empty without a GPU) |
 | `refreshtime` | owned by the `rm_refresh_interval` component | Seconds, patched to sub-second capability; uninstall resets it to `2.0` |
-| `*width` keys | set by `apply_resource_monitor_width_gsettings` | Reserved label widths in `stable` spacing mode |
+| `*width` keys | set by `rm-monitor apply-panel-widths` | Reserved label widths in `stable` spacing mode |
 
 The remaining upstream keys (colors, gradient, VRAM labels, popup window,
 flashing) are patched into the extension source by the optional `rm-*`

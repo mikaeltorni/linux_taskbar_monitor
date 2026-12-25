@@ -48,6 +48,40 @@ FILES = {
 </schemalist>
 """,
 }
+CORE_SETTINGS = (
+    "extensionposition 'right'",
+    "displaymode 'primary'",
+    "iconsstatus true",
+    "itemsposition ['cpu', 'ram', 'stats', 'space', 'wlan', 'gpu', 'eth']",
+    "cpustatus true",
+    "cpufrequencystatus false",
+    "cpuloadaveragestatus false",
+    "ramstatus true",
+    "ramunit 'numeric'",
+    "rammonitor 'used'",
+    "swapstatus false",
+    "diskstatsstatus false",
+    "diskspacestatus true",
+    "diskspaceunit 'numeric'",
+    "netethstatus true",
+    "netunit 'bits'",
+    "netunitmeasure 'm'",
+    "netwlanstatus false",
+    "netautohidestatus true",
+    "gpustatus true",
+    "gpumemoryunit 'numeric'",
+    "gpumemoryunitmeasure 'auto'",
+    "gpumemorymonitor 'used'",
+    "gpudisplaydevicename false",
+    "gpudeviceslist []",
+)
+STABLE_WIDTHS = (
+    "cpuwidth 24",
+    "ramwidth 20",
+    "diskspacewidth 36",
+    "netethwidth 60",
+    "gpuwidth 24",
+)
 
 
 def _fake_tools(directory: Path, home: Path) -> None:
@@ -151,15 +185,10 @@ def test_core_install_publishes_a_patched_extension(tmp_path: Path) -> None:
     ).read_text(encoding="utf-8")
     assert (user_schemas / "gschemas.compiled").is_file()
     prefix = f"--schemadir {extension}/schemas set org.gnome.shell.extensions."
-    for setting in (
-        "extensionposition 'right'",
-        "itemsposition ['cpu', 'ram', 'stats', 'space', 'wlan', 'gpu', 'eth']",
-        "netunit 'bits'",
-        "cpuwidth 24",
-        "netethwidth 60",
-        "gpudeviceslist []",
-        "refreshtime 0.500",
-    ):
+    assert f"{prefix}resource-monitor refreshtime 0.500\n" in calls
+    for setting in CORE_SETTINGS:
+        assert f"{prefix}resource-monitor {setting}\n" in calls, setting
+    for setting in STABLE_WIDTHS:
         assert f"{prefix}resource-monitor {setting}\n" in calls, setting
     enable = f"set org.gnome.shell enabled-extensions ['{EXTENSION_ID}']\n"
     assert enable in calls
@@ -211,4 +240,19 @@ def test_install_fails_when_the_extension_cannot_be_enabled(tmp_path: Path) -> N
     print(f"tmp_path={tmp_path}")
     result, _extension, _calls = _install(tmp_path, FILES, ENABLE_STATUS="1")
     assert result.returncode != 0
+    print(None)
+
+
+def test_compact_spacing_releases_every_width(tmp_path: Path) -> None:
+    """Set every reserved width to zero in compact mode.
+
+    Parameters: tmp_path - scratch directory. Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    result, _extension, calls = _install(tmp_path, FILES, TBM_SPACING_MODE="compact")
+    assert result.returncode == 0, result.stderr
+    for setting in STABLE_WIDTHS:
+        name = setting.split()[0]
+        assert f"resource-monitor {name} 0\n" in calls, name
+        assert f"resource-monitor {setting}\n" not in calls, setting
     print(None)

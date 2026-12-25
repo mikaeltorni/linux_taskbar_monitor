@@ -202,7 +202,9 @@ pub fn patch_extension(extension_dir: &Path) -> Result<bool, RefreshPatchError> 
     // to the user's GSettings schema directory is logged but must not fail
     // this patch (gsettings consumers outside the extension process are a
     // secondary concern to the extension itself working).
-    sync_user_schemas(&schemas_dir);
+    if let Err(err) = sync_user_schemas(&schemas_dir) {
+        logging::warn(err);
+    }
 
     Ok(any_changed)
 }
@@ -214,83 +216,56 @@ pub fn patch_extension(extension_dir: &Path) -> Result<bool, RefreshPatchError> 
 /// resolve schemas through the user's XDG data dirs, not the extension's own
 /// `schemas/` directory; without this sync those consumers can keep seeing a
 /// stale (e.g. integer) `refreshtime` type after the extension's schema has
-/// already moved to the sub-second `double` type. Every failure here is a
-/// soft warning — see the call site in [`patch_extension`].
+/// already moved to the sub-second `double` type. [`patch_extension`] only warns
+/// about a failure here; the core install and the refresh setting treat it as fatal.
 ///
 /// # Parameters
 /// - `extension_schemas_dir`: The extension's own `schemas/` directory,
 ///   already compiled successfully by the caller.
-fn sync_user_schemas(extension_schemas_dir: &Path) {
+///
+/// # Returns
+/// Nothing, or a message naming the step that failed.
+pub fn sync_user_schemas(extension_schemas_dir: &Path) -> Result<(), String> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
-        .filter(|home| !home.as_os_str().is_empty());
-    let Some(home) = home else {
-        logging::warn("HOME is not set; skipping user GSettings schema sync");
-        return;
-    };
-
+        .filter(|home| !home.as_os_str().is_empty())
+        .ok_or("HOME is not set; cannot sync the user GSettings schema")?;
     let user_schemas_dir = home.join(".local/share/glib-2.0/schemas");
-    if let Err(err) = fs::create_dir_all(&user_schemas_dir) {
-        logging::warn(format!(
-            "Could not create {}: {err}",
-            user_schemas_dir.display()
-        ));
-        return;
-    }
+    fs::create_dir_all(&user_schemas_dir)
+        .map_err(|err| format!("Could not create {}: {err}", user_schemas_dir.display()))?;
 
     let src = extension_schemas_dir.join(GSCHEMA_FILE_NAME);
     let dest = user_schemas_dir.join(GSCHEMA_FILE_NAME);
-
-    let src_bytes = match fs::read(&src) {
-        Ok(bytes) => bytes,
-        Err(err) => {
-            logging::warn(format!("Could not read {}: {err}", src.display()));
-            return;
-        }
-    };
-
-    let already_identical = fs::read(&dest)
-        .map(|dest_bytes| dest_bytes == src_bytes)
-        .unwrap_or(false);
-    if already_identical {
+    let src_bytes =
+        fs::read(&src).map_err(|err| format!("Could not read {}: {err}", src.display()))?;
+    if fs::read(&dest).is_ok_and(|dest_bytes| dest_bytes == src_bytes) {
         logging::info(format!(
             "User GSettings schema already up to date at {}",
             dest.display()
         ));
-    } else if let Err(err) = fs::write(&dest, &src_bytes) {
-        logging::warn(format!(
-            "Could not copy schema to {}: {err}",
-            dest.display()
-        ));
-        return;
     } else {
+        fs::write(&dest, &src_bytes)
+            .map_err(|err| format!("Could not copy schema to {}: {err}", dest.display()))?;
         logging::info(format!(
             "Synced Resource Monitor schema to {}",
             dest.display()
         ));
     }
 
-    match Command::new("glib-compile-schemas")
+    let status = Command::new("glib-compile-schemas")
         .arg(&user_schemas_dir)
         .status()
-    {
-        Ok(status) if status.success() => {
-            logging::info(format!(
-                "Compiled user GSettings schemas in {}",
-                user_schemas_dir.display()
-            ));
-        }
-        Ok(status) => {
-            logging::warn(format!(
-                "glib-compile-schemas for user schemas exited with {status}"
-            ));
-        }
-        Err(err) => {
-            logging::warn(format!(
-                "Could not run glib-compile-schemas for user schemas: {err}"
-            ));
-        }
+        .map_err(|err| format!("Could not run glib-compile-schemas for user schemas: {err}"))?;
+    if !status.success() {
+        return Err(format!(
+            "glib-compile-schemas for user schemas exited with {status}"
+        ));
     }
+    logging::info(format!(
+        "Compiled user GSettings schemas in {}",
+        user_schemas_dir.display()
+    ));
+    Ok(())
 }
 
 /// CLI entry point for the refresh-interval patcher.
@@ -648,7 +623,7 @@ this._refreshTime = this._settings.get_int(REFRESH_TIME);
         // warning, not a panic, since this test does not assert on the
         // compile step.
         unsafe { std::env::set_var("HOME", home_dir.path()) };
-        sync_user_schemas(&schemas_dir);
+        sync_user_schemas(&schemas_dir).unwrap();
         unsafe {
             match original_home {
                 Some(home) => std::env::set_var("HOME", home),
@@ -669,7 +644,7 @@ this._refreshTime = this._settings.get_int(REFRESH_TIME);
     }
 
     #[test]
-    fn missing_home_env_is_a_soft_no_op() {
+    fn missing_home_env_is_reported() {
         let _guard = crate::env_test_lock::lock();
         let extension_dir = upstream_extension();
         let schemas_dir = extension_dir.path().join("schemas");
@@ -679,11 +654,12 @@ this._refreshTime = this._settings.get_int(REFRESH_TIME);
         // crate-wide via env_test_lock). Must not panic or otherwise abort
         // the caller.
         unsafe { std::env::remove_var("HOME") };
-        sync_user_schemas(&schemas_dir);
+        let result = sync_user_schemas(&schemas_dir);
         unsafe {
             if let Some(home) = original_home {
                 std::env::set_var("HOME", home);
             }
         }
+        assert!(result.is_err());
     }
 }

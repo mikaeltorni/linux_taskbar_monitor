@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import functools
 import os
 import subprocess
 from pathlib import Path
@@ -11,15 +12,20 @@ ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "dist" / "rm-monitor"
 
 
+@functools.lru_cache(maxsize=1)
 def _ensure_bin() -> Path:
-    if BIN.is_file() and os.access(BIN, os.X_OK):
-        return BIN
+    """Build the current sources once, so no test runs a stale binary.
+
+    Parameters: none. Returns: path of the built rm-monitor.
+    """
+    print("parameters=none")
     subprocess.run(
         ["bash", str(ROOT / "scripts" / "build_rm_monitor.sh")],
         check=True,
         cwd=ROOT,
     )
     assert BIN.is_file()
+    print(BIN)
     return BIN
 
 

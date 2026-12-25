@@ -10,9 +10,7 @@ use crate::disks::detect_disk_devices;
 use crate::logging;
 use crate::report_cuda::get_gpu_devices;
 use crate::settings::{apply_settings, build_gsettings_args, Device, DisplayMode};
-
-/// Resource Monitor GSettings schema ID.
-const SCHEMA: &str = "org.gnome.shell.extensions.resource-monitor";
+use crate::SCHEMA;
 
 /// Default extension UUID when `TBM_EXTENSION_ID` is unset.
 const DEFAULT_EXTENSION_ID: &str = "Resource_Monitor@Ory0n";

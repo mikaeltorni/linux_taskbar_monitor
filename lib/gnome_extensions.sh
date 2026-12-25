@@ -3,7 +3,7 @@
 #
 # Components:
 #   - ext_gsettings(ext_dir schema args...): Run gsettings with extension schemadir.
-#   - install_resource_monitor_core: Download, patch-refresh, configure, enable.
+#   - install_resource_monitor_core: Install through rm-monitor and enable.
 #   - apply_resource_monitor_* / patch_resource_monitor_* / configure_*: selectable
 #     components declared in installer/components.sh.
 #
@@ -23,40 +23,6 @@ ext_gsettings() {
   local ext_dir="$1"
   shift
   run_as_target gsettings --schemadir "$ext_dir/schemas" "$@"
-}
-
-# sync_resource_monitor_user_schema — Keep ~/.local/share/glib-2.0/schemas in
-# lockstep with the extension's patched schema. A leftover integer refreshtime
-# (range 1–60) shadows bare `gsettings` against the extension schemadir's
-# double 0.1–60 range; copying the patched XML and recompiling fixes that
-# without relying on callers to pass --schemadir.
-sync_resource_monitor_user_schema() {
-  local ext_dir="${1:-}"
-  local src schema_dir dest
-  if [ -z "$ext_dir" ]; then
-    ext_dir="$(resource_monitor_ext_dir)"
-  fi
-  src="$ext_dir/schemas/org.gnome.shell.extensions.resource-monitor.gschema.xml"
-  schema_dir="$TARGET_HOME/.local/share/glib-2.0/schemas"
-  dest="$schema_dir/org.gnome.shell.extensions.resource-monitor.gschema.xml"
-  if [ ! -f "$src" ]; then
-    msg "ERROR: extension schema missing at $src; cannot sync user glib schemas"
-    return 1
-  fi
-  need_cmd glib-compile-schemas || {
-    msg "ERROR: glib-compile-schemas is required to sync user glib schemas"
-    return 1
-  }
-  run_as_target mkdir -p "$schema_dir"
-  if [ -f "$dest" ] && cmp -s "$src" "$dest"; then
-    return 0
-  fi
-  msg "Syncing Resource Monitor schema into user glib schemas: $dest"
-  run_as_target cp -f "$src" "$dest" || return 1
-  run_as_target glib-compile-schemas "$schema_dir" || {
-    msg "ERROR: glib-compile-schemas failed for $schema_dir"
-    return 1
-  }
 }
 
 # TBM_EXT_DIR is published by install_resource_monitor_core so the
@@ -181,38 +147,6 @@ persist_resource_monitor_spacing_mode() {
   msg "Saved Resource Monitor panel spacing mode: ${value}."
 }
 
-# apply_resource_monitor_width_gsettings EXT_DIR MODE - Set the five upstream
-# *width GSettings keys for stable (tight reserved widths) or compact (0).
-# Shared by core install and the selectable spacing component so the values
-# cannot drift.
-apply_resource_monitor_width_gsettings() {
-  local ext_dir="$1" mode="$2"
-  case "$mode" in
-    compact)
-      ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor cpuwidth 0
-      ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor ramwidth 0
-      ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor diskspacewidth 0
-      ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor netethwidth 0
-      ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor gpuwidth 0
-      ;;
-    stable)
-      # Sizes match the widest expected reading at the configured units
-      # (measured in the panel font, digit ~8px): CPU 0-100 -> 24, RAM GB -> 20,
-      # disk free GB -> 36, GPU usage/VRAM split -> 24, ethernet down|up -> 60.
-      # Wi-Fi carries the same down|up pair as ethernet, so it reserves the same 60.
-      ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor cpuwidth 24
-      ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor ramwidth 20
-      ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor diskspacewidth 36
-      ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor netethwidth 60
-      ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor gpuwidth 24
-      ;;
-    *)
-      msg "Invalid spacing mode for width GSettings: $mode" >&2
-      return 2
-      ;;
-  esac
-}
-
 # apply_resource_monitor_spacing_mode - Apply the configured spacing mode to the
 # installed Resource Monitor. Sets the *width GSettings to reserved values
 # (stable) or 0 (compact) and runs the patch-stable-width CLI in the matching
@@ -228,8 +162,8 @@ apply_resource_monitor_spacing_mode() {
     return 1
   fi
   msg "Applying Resource Monitor panel spacing mode: ${mode}"
-  apply_resource_monitor_width_gsettings "$ext_dir" "$mode" || return 1
   ensure_rm_monitor_bin || { msg "rm-monitor unavailable; skipping stable-width patch (build with scripts/build_rm_monitor.sh and re-run)"; return 1; }
+  rm_monitor apply-panel-widths --mode "$mode" "$ext_dir" || return 1
   if ! rm_monitor patch-stable-width --mode "$mode" "$(resource_monitor_ext_dir)/panel/containers.js"; then
     msg "ERROR: patch-stable-width failed for mode ${mode}" >&2
     return 1
@@ -308,10 +242,9 @@ persist_resource_monitor_refresh_interval() {
 # --reconfigure does not mark a false success; configure persists anyway and
 # skips apply until core install.
 apply_resource_monitor_refresh_interval() {
-  local ext_dir seconds ms
+  local ext_dir ms
   ext_dir="$(resource_monitor_ext_dir)"
   ms="$(resource_monitor_refresh_interval_ms)"
-  seconds="$(resource_monitor_refresh_seconds)"
   if [ ! -d "$ext_dir/schemas" ]; then
     msg "Resource Monitor is not installed yet; cannot apply update time." >&2
     return 1
@@ -319,8 +252,7 @@ apply_resource_monitor_refresh_interval() {
   # Persist so detect/uninstall have a component-owned signal beyond the live
   # schema value (core no longer writes refreshtime itself).
   persist_resource_monitor_refresh_interval "$ms" || return 1
-  sync_resource_monitor_user_schema "$ext_dir" || return 1
-  if ! ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor refreshtime "$seconds"; then
+  if ! rm_monitor apply-refresh-interval --milliseconds "$ms" "$ext_dir"; then
     msg "Failed to apply Resource Monitor update time; the installed schema may need reconfiguration." >&2
     return 1
   fi
@@ -365,223 +297,21 @@ resource_monitor_ext_dir() {
   fi
 }
 
-# _rm_core_check_commands - Fail fast when a tool the core install needs is missing.
-# Parameters: none. Returns: 0 when every required command exists, otherwise 1.
-_rm_core_check_commands() {
-  need_cmd curl || { msg "ERROR: curl is required to download Resource Monitor"; return 1; }
-  need_cmd unzip || { msg "ERROR: unzip is required to extract Resource Monitor"; return 1; }
-  need_cmd gsettings || { msg "ERROR: gsettings is required to configure Resource Monitor"; return 1; }
-  need_cmd glib-compile-schemas || { msg "ERROR: glib-compile-schemas is required after schema patches"; return 1; }
-  need_cmd sha256sum || { msg "ERROR: sha256sum is required to verify the Resource Monitor zip"; return 1; }
-  need_cmd gnome-shell || { msg "ERROR: gnome-shell is required to read the running Shell version"; return 1; }
-}
-
-# _rm_core_resolve_shell_version - Resolve the integer GNOME Shell major version into RM_CORE_SHELL_VERSION.
-# Parameters: none. Returns: 0 on success; 1 after printing the parse error when the version cannot be read.
-_rm_core_resolve_shell_version() {
-  # Resolve the Shell version BEFORE wiping the live extension tree so a parse
-  # failure cannot leave a half-applied (refresh-patched, unpinned) install.
-  local shell_version
-  shell_version="$(gnome-shell --version 2>/dev/null | awk '{print int($3)}')"
-  if [ -z "$shell_version" ] || [ "$shell_version" = "0" ]; then
-    msg "ERROR: could not parse GNOME Shell version from 'gnome-shell --version' (needed to pin metadata against EGO overwrite)"
-    return 1
-  fi
-  RM_CORE_SHELL_VERSION="$shell_version"
-}
-
-# _rm_core_download_zip ZIP_FILE - Download the Resource Monitor zip and verify its pinned SHA-256.
-# Parameters: $1 - destination zip path. Returns: 0 when downloaded and verified, otherwise 1.
-_rm_core_download_zip() {
-  local zip_file="$1"
-  curl -fL "$TBM_EXTENSION_URL" -o "$zip_file"
-  if [ -z "$TBM_EXTENSION_SHA256" ]; then
-    msg "ERROR: TBM_EXTENSION_SHA256 is unset or empty; refusing to install an unverified Resource Monitor zip"
-    return 1
-  fi
-  printf "%s  %s\n" "$TBM_EXTENSION_SHA256" "$zip_file" | sha256sum -c - || {
-    msg "ERROR: Resource Monitor zip SHA-256 mismatch (expected $TBM_EXTENSION_SHA256)"
-    return 1
-  }
-}
-
-# _rm_core_stage_extension TMPDIR STAGING SHELL_VERSION - Extract the zip and apply the staged refresh patch + metadata pin.
-# Parameters: $1 - tmpdir holding the zip; $2 - staging dir; $3 - resolved Shell version. Returns: 0 on success, otherwise 1.
-_rm_core_stage_extension() {
-  printf "%s\n" "tmpdir=$1 staging=$2 shell_version=$3" >&2
-  local tmpdir="$1" staging="$2" shell_version="$3"
-  # Stage extract + refresh patch + metadata pin BEFORE touching the live tree
-  # so a patch/pin failure leaves the previously working extension intact.
-  mkdir -p "$staging"
-  unzip -q "$tmpdir/resource-monitor.zip" -d "$staging" || return 1
-  if [ "$(id -u)" -eq 0 ]; then
-    chown -R "$TARGET_USER:$TARGET_USER" "$staging"
-  fi
-
-  # Sub-second refresh capability (schema/type widening + GPU poll floor).
-  # The live refreshtime value is owned by the rm_refresh_interval component
-  # (apply_resource_monitor_refresh_interval), not by core.
-  rm_monitor patch-refresh "$staging" || return 1
-  rm_monitor patch-cpu-heat --margin "${TBM_CPU_TEMP_MARGIN_C:-5}" "$staging" || return 1
-  rm_monitor patch-timer-recovery "$staging" || return 1
-
-  # Pin the version high (9999) so GNOME never auto-updates the EGO-sourced
-  # extension over the local patches on shell reload, which previously
-  # reverted the gradient colors back to upstream's threshold coloring.
-  patch_extension_metadata "$staging" metadata.json "$shell_version" 9999
-  local status=$?
-  printf 'status=%s\n' "$status" >&2
-  return "$status"
-}
-
-# _rm_core_apply_gsettings EXT_DIR - Apply the core Resource Monitor GSettings to the installed extension.
-# Parameters: $1 - installed extension dir. Returns: the status of the last apply helper call.
-_rm_core_apply_gsettings() {
-  printf "%s\n" "ext_dir=$1" >&2
-  local ext_dir="$1"
-  # refreshtime value is owned by the rm_refresh_interval component
-  # (apply_resource_monitor_refresh_interval). Core only patches capability via
-  # patch-refresh above so deselected refresh does not leave detect green.
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor extensionposition "'right'"
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor displaymode "'primary'"
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor iconsstatus true
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor itemsposition "['cpu', 'ram', 'stats', 'space', 'wlan', 'gpu', 'eth']"
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor cpustatus true
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor cpufrequencystatus false
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor cpuloadaveragestatus false
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor ramstatus true
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor ramunit "'numeric'"
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor rammonitor "'used'"
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor swapstatus false
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor diskstatsstatus false
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor diskspacestatus true
-  rm_monitor configure-resource-monitor \
-    --disk-space-gb \
-    --schema-dir "$ext_dir/schemas"
-  # Keep the existing primary Ethernet throughput reading. Wi-Fi remains
-  # available in the upstream settings but is hidden here to avoid a duplicate
-  # connection column in the taskbar.
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor netethstatus true
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor netunit "'bits'"
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor netunitmeasure "'m'"
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor netwlanstatus false
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor netautohidestatus true
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor gpustatus true
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor gpumemoryunit "'numeric'"
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor gpumemoryunitmeasure "'auto'"
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor gpumemorymonitor "'used'"
-  ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor gpudisplaydevicename false
-
-  # Reserve a tight per-value width so the taskbar does not jump as metric values
-  # change digit count. The extension multiplies these pixel values by the display
-  # scale factor and right-aligns every value label, so text grows leftward inside
-  # a fixed box while the right edge stays put.
-  #
-  # The spacing mode selects whether these reserved widths are applied. "stable"
-  # keeps the panel put as digits change; "compact" skips them so the indicator
-  # takes less horizontal space but shifts slightly as values grow/shrink.
-  # The secondary disk-activity width (no upstream GSetting) is handled by the
-  # rm_panel_spacing component via rm-monitor patch-stable-width; the spacing
-  # mode is passed straight through to it when that component runs.
-  apply_resource_monitor_width_gsettings "$ext_dir" "$(resource_monitor_spacing_mode)"
-  local status=$?
-  printf 'status=%s\n' "$status" >&2
-  return "$status"
-}
-
-# _rm_core_apply_gpu_devices EXT_DIR - Probe NVIDIA devices and set gpudeviceslist, clearing it on probe failure.
-# Parameters: $1 - installed extension dir. Returns: 0 always; probe failures only warn and clear the list.
-_rm_core_apply_gpu_devices() {
-  local ext_dir="$1"
-  local gpu_rc=0
-  local gpu_devices=""
-  gpu_devices="$(rm_monitor report-cuda-devices)" || gpu_rc=$?
-  if (( gpu_rc != 0 )); then
-    # Clear stale UUIDs rather than leaving a previous successful probe's list
-    # in place when nvidia-smi / the helper failed this run.
-    msg "WARN: report-cuda-devices failed (exit $gpu_rc); clearing gpudeviceslist."
-    ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor gpudeviceslist "[]" \
-      || msg "WARN: could not clear gpudeviceslist after report-cuda-devices failure"
-  elif [ "$gpu_devices" = "[]" ]; then
-    ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor gpudeviceslist "[]"
-    msg "No NVIDIA GPU reported by nvidia-smi; Resource Monitor GPU list set empty."
-  elif [ -n "$gpu_devices" ]; then
-    ext_gsettings "$ext_dir" set org.gnome.shell.extensions.resource-monitor gpudeviceslist "$gpu_devices"
-  fi
-}
-
-# install_resource_monitor_core - Mandatory core: download, verify, extract and
-# configure the Resource Monitor extension so the taskbar indicator works on its
-# own regardless of which optional components the user selects. The sub-second
-# refresh *capability* patch lives here; the refresh *value* is configurable in
-# milliseconds through the installer (default 500). The visual/VRAM/per-disk tweaks
-# are split into separately selectable components below.
+# install_resource_monitor_core - Mandatory core: download, verify, patch and
+# publish the Resource Monitor extension, so the indicator works regardless of
+# which optional components the user selects. rm-monitor keeps the installed
+# extension when any step before publishing fails.
+# Parameters: none. Returns: 0 when installed and enabled, otherwise 1.
 install_resource_monitor_core() {
+  local ext_dir="$TARGET_HOME/.local/share/gnome-shell/extensions/$TBM_EXTENSION_ID"
   msg "Installing Resource Monitor taskbar CPU/RAM/disk/ethernet/GPU indicator (core)"
-  _rm_core_check_commands || return 1
-
-  local shell_version
-  if ! _rm_core_resolve_shell_version; then
-    return 1
-  fi
-  shell_version="$RM_CORE_SHELL_VERSION"
-
-  local ext_id="$TBM_EXTENSION_ID"
-  local ext_dir="$TARGET_HOME/.local/share/gnome-shell/extensions/$ext_id"
-  local tmpdir zip_file staging
-  # The patch helper runs as the desktop user even when the installer has sudo.
-  # Give that user traversal rights to the private staging directory.
-  tmpdir="$(run_as_target mktemp -d)"
-  zip_file="$tmpdir/resource-monitor.zip"
-  staging="$tmpdir/staging"
-  # Drop the staging tree on any early return so a failed patch cannot linger.
-  # shellcheck disable=SC2064
-  trap 'rm -rf "$tmpdir"' RETURN
-
-  _rm_core_download_zip "$zip_file" || return 1
-  _rm_core_stage_extension "$tmpdir" "$staging" "$shell_version" || return 1
-
-  run_as_target mkdir -p "$(dirname "$ext_dir")"
-  # Crash-safe publish: stage into $ext_dir.new, move the live tree aside to
-  # $ext_dir.old, then rename .new into place. Never rm the only good tree
-  # before the replacement name exists (rollback if the final mv fails).
-  local publish_dir="${ext_dir}.new"
-  local backup_dir="${ext_dir}.old"
-  run_as_target rm -rf "$publish_dir" "$backup_dir"
-  run_as_target mkdir -p "$publish_dir"
-  if declare -F run_as_target >/dev/null 2>&1; then
-    run_as_target cp -a "$staging/." "$publish_dir/"
-  else
-    cp -a "$staging/." "$publish_dir/"
-  fi
-  if [ "$(id -u)" -eq 0 ]; then
-    chown -R "$TARGET_USER:$TARGET_USER" "$publish_dir"
-  fi
-  if [ -e "$ext_dir" ]; then
-    if ! run_as_target mv "$ext_dir" "$backup_dir"; then
-      msg "ERROR: could not move live extension aside for publish"
-      run_as_target rm -rf "$publish_dir"
-      return 1
-    fi
-  fi
-  if ! run_as_target mv "$publish_dir" "$ext_dir"; then
-    msg "ERROR: could not publish staged Resource Monitor tree"
-    if [ -e "$backup_dir" ]; then
-      run_as_target mv "$backup_dir" "$ext_dir" \
-        || msg "ERROR: rollback also failed; backup at $backup_dir"
-    fi
-    return 1
-  fi
-  run_as_target rm -rf "$backup_dir"
-  rm -rf "$tmpdir"
-  trap - RETURN
-
-  sync_resource_monitor_user_schema "$ext_dir" || return 1
-
-  _rm_core_apply_gsettings "$ext_dir"
-  _rm_core_apply_gpu_devices "$ext_dir"
-
-  enable_shell_extension "$ext_id" || return 1
+  rm_monitor install-core \
+    --url "$TBM_EXTENSION_URL" \
+    --sha256 "${TBM_EXTENSION_SHA256:-}" \
+    --margin "${TBM_CPU_TEMP_MARGIN_C:-5}" \
+    --spacing "$(resource_monitor_spacing_mode)" \
+    "$ext_dir" || return 1
+  enable_shell_extension "$TBM_EXTENSION_ID" || return 1
   TBM_EXT_DIR="$ext_dir"
   msg "Resource Monitor core installed (refresh interval applied by rm_refresh_interval when selected)."
 }
