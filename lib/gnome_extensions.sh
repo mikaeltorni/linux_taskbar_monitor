@@ -413,7 +413,7 @@ _rm_core_stage_extension() {
   # Stage extract + refresh patch + metadata pin BEFORE touching the live tree
   # so a patch/pin failure leaves the previously working extension intact.
   mkdir -p "$staging"
-  unzip -q "$tmpdir/resource-monitor.zip" -d "$staging"
+  unzip -q "$tmpdir/resource-monitor.zip" -d "$staging" || return 1
   if [ "$(id -u)" -eq 0 ]; then
     chown -R "$TARGET_USER:$TARGET_USER" "$staging"
   fi
@@ -421,9 +421,9 @@ _rm_core_stage_extension() {
   # Sub-second refresh capability (schema/type widening + GPU poll floor).
   # The live refreshtime value is owned by the rm_refresh_interval component
   # (apply_resource_monitor_refresh_interval), not by core.
-  rm_monitor patch-refresh "$staging"
-  rm_monitor patch-cpu-heat --margin "${TBM_CPU_TEMP_MARGIN_C:-5}" "$staging" || exit 1
-  rm_monitor patch-timer-recovery "$staging" || exit 1
+  rm_monitor patch-refresh "$staging" || return 1
+  rm_monitor patch-cpu-heat --margin "${TBM_CPU_TEMP_MARGIN_C:-5}" "$staging" || return 1
+  rm_monitor patch-timer-recovery "$staging" || return 1
 
   # Pin the version high (9999) so GNOME never auto-updates the EGO-sourced
   # extension over the local patches on shell reload, which previously
@@ -539,7 +539,7 @@ install_resource_monitor_core() {
   trap 'rm -rf "$tmpdir"' RETURN
 
   _rm_core_download_zip "$zip_file" || return 1
-  _rm_core_stage_extension "$tmpdir" "$staging" "$shell_version"
+  _rm_core_stage_extension "$tmpdir" "$staging" "$shell_version" || return 1
 
   run_as_target mkdir -p "$(dirname "$ext_dir")"
   # Crash-safe publish: stage into $ext_dir.new, move the live tree aside to
@@ -581,7 +581,7 @@ install_resource_monitor_core() {
   _rm_core_apply_gsettings "$ext_dir"
   _rm_core_apply_gpu_devices "$ext_dir"
 
-  enable_shell_extension "$ext_id"
+  enable_shell_extension "$ext_id" || return 1
   TBM_EXT_DIR="$ext_dir"
   msg "Resource Monitor core installed (refresh interval applied by rm_refresh_interval when selected)."
 }
