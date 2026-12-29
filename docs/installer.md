@@ -45,9 +45,9 @@ after those steps succeed, so a patch/pin failure leaves a previous install
 intact. Later GSettings/enable failures can still leave a freshly published
 tree that needs a re-run.
 
-After installation on X11, press Alt+F2, type `r`, and press Enter to load the
-edited extension code in place. On Wayland, log out and back in before testing
-the extension changes.
+After installation, log out and back in before testing the extension changes.
+On X11, you can also use the audible reload helper described in the
+[quickstart](../README.md#ubuntu-gnome-system-monitor-quickstart) if it is installed.
 
 ## Component selection
 
