@@ -125,10 +125,15 @@ container_engine() {
 }
 
 # build_with_container — Compile inside an official Rust container image.
+# Parameters: none.
+# Returns: engine discovery or installation status.
 build_with_container() {
+  printf "parameters=none\n" >&2
+  local status=0
   local engine
   engine="$(container_engine)" || {
     log "Neither docker nor podman is available for containerized build."
+    printf "1\n" >&2
     return 1
   }
   log "Building with $engine ($RUST_IMAGE)…"
@@ -142,10 +147,16 @@ build_with_container() {
     -w /src \
     "$RUST_IMAGE" \
     cargo build --release --locked --bin rm-monitor
-  install -m 0755 "$TARGET_BIN" "$DIST_BIN"
+  install -m 0755 "$TARGET_BIN" "$DIST_BIN" || status=$?
+  printf "%s\n" "$status" >&2
+  return "$status"
 }
 
+# Select the build path and report the resulting executable.
+# Parameters: none.
+# Returns: zero on success, exits on failure.
 main() {
+  printf "parameters=none\n" >&2
   if ensure_cargo_on_path; then
     # Always let cargo decide freshness, then refresh dist/ from target/release.
     build_with_cargo
@@ -181,6 +192,7 @@ main() {
   else
     log "Ready: $DIST_BIN"
   fi
+  printf "0\n" >&2
 }
 
 main "$@"
