@@ -178,7 +178,7 @@ A full install writes the installer's values again. The [configuration reference
 - **Readings freeze or show `--`:** wait about two minutes. The panel restarts its own stopped timers. If it stays frozen, run `bash install.sh` again and reload GNOME.
 - **Disk icon without a value:** run `bash install.sh` again. Older versions lost the disk choice when you opened the monitor's preferences.
 - **Missing `curl`, `unzip` or `glib-compile-schemas`:** run `sudo bash install.sh`, or install the packages yourself.
-- **The helper cannot be built:** install Cargo with `sudo apt install cargo`, or install Docker or Podman.
+- **The helper cannot be built:** install Cargo with `sudo apt install cargo`, or install Docker or Podman. If a container build fails, fix the reported error and retry. The previous helper stays in place.
 - **No GPU readings:** check that `nvidia-smi -L` lists your card.
 - **"refusing to rewrite list":** run the installer from a terminal inside your desktop session. This often happens over SSH.
 
