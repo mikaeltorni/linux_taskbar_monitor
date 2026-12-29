@@ -96,6 +96,23 @@ ensure_cargo_on_path() {
   command -v cargo >/dev/null 2>&1
 }
 
+# Replace the published helper only after a complete copy.
+# Parameters: $1 - release executable to publish.
+# Returns: zero on success or one if staging or replacement fails.
+publish_binary() {
+  printf 'source=%s\n' "$1" >&2
+  local staged status=1
+  if mkdir -p "$DIST_DIR" && staged="$(mktemp "$DIST_DIR/.rm-monitor.XXXXXXXX")"; then
+    if install -m 0755 "$1" "$staged" && mv -fT -- "$staged" "$DIST_BIN"; then
+      status=0
+    else
+      rm -f -- "$staged"
+    fi
+  fi
+  printf '%s\n' "$status" >&2
+  return "$status"
+}
+
 # Build with Cargo and promote the resulting release executable.
 # Parameters: none; CARGO_TARGET_DIR overrides Cargo's default build directory.
 # Returns: the build or promotion command's status.
@@ -106,8 +123,7 @@ build_with_cargo() {
     cd "$REPO_ROOT"
     local status=0
     cargo build --release --locked --bin rm-monitor &&
-      mkdir -p "$DIST_DIR" &&
-      install -m 0755 "${CARGO_TARGET_DIR:-target}/release/rm-monitor" "$DIST_BIN" || status=$?
+      publish_binary "${CARGO_TARGET_DIR:-target}/release/rm-monitor" || status=$?
     printf '%s\n' "$status" >&2
     return "$status"
   )
@@ -125,45 +141,52 @@ container_engine() {
 }
 
 # build_with_container — Compile inside an official Rust container image.
+# Parameters: $1 - available container engine.
+# Returns: zero on success or one if preparation, build or publication fails.
 build_with_container() {
-  local engine
-  engine="$(container_engine)" || {
-    log "Neither docker nor podman is available for containerized build."
-    return 1
-  }
+  printf 'engine=%s\n' "$1" >&2
+  local engine="$1" status=1
   log "Building with $engine ($RUST_IMAGE)…"
-  mkdir -p "$DIST_DIR" "$REPO_ROOT/target"
-  # Mount the repo read-write so cargo can write target/; copy the binary out to dist/.
-  "$engine" run --rm \
-    --user "$(id -u):$(id -g)" \
-    -e CARGO_HOME=/src/.cargo-container \
-    -e CARGO_TARGET_DIR=/src/target \
-    -v "$REPO_ROOT:/src:rw" \
-    -w /src \
-    "$RUST_IMAGE" \
-    cargo build --release --locked --bin rm-monitor
-  install -m 0755 "$TARGET_BIN" "$DIST_BIN"
+  # Mount the repo read-write so Cargo can write target/.
+  if mkdir -p "$REPO_ROOT/target" &&
+    "$engine" run --rm \
+      --user "$(id -u):$(id -g)" \
+      -e CARGO_HOME=/src/.cargo-container \
+      -e CARGO_TARGET_DIR=/src/target \
+      -v "$REPO_ROOT:/src:rw" \
+      -w /src \
+      "$RUST_IMAGE" \
+      cargo build --release --locked --bin rm-monitor &&
+    publish_binary "$TARGET_BIN"; then
+    status=0
+  fi
+  printf "%s\n" "$status" >&2
+  return "$status"
 }
 
+# Select the build path and report the resulting executable.
+# Parameters: none.
+# Returns: zero on success, exits on failure.
 main() {
+  printf "parameters=none\n" >&2
+  local engine newer
   if ensure_cargo_on_path; then
     # Always let cargo decide freshness, then refresh dist/ from target/release.
     build_with_cargo
   elif dist_is_fresh; then
     log "Using existing $DIST_BIN (cargo unavailable; sources not newer)"
-  elif build_with_container; then
-    :
+  elif engine="$(container_engine)"; then
+    build_with_container "$engine" || exit 1
   elif have_binary "$TARGET_BIN"; then
     # Only promote target/ when it is at least as new as sources (same freshness
     # rule as the no-cargo dist fallback).
-    if find "$REPO_ROOT/src" "$REPO_ROOT/Cargo.toml" "$REPO_ROOT/Cargo.lock" \
-         -type f -newer "$TARGET_BIN" 2>/dev/null | head -1 | grep -q .; then
-      log "Cannot promote stale $TARGET_BIN (sources are newer; install cargo or docker/podman)."
+    if ! newer="$(find "$REPO_ROOT/src" "$REPO_ROOT/Cargo.toml" "$REPO_ROOT/Cargo.lock" \
+         -type f -newer "$TARGET_BIN" -print -quit)" || [ -n "$newer" ]; then
+      log "Cannot verify a fresh $TARGET_BIN. Install cargo or docker/podman."
       exit 1
     fi
     log "WARNING: promoting existing $TARGET_BIN without rebuild (no cargo/container)"
-    mkdir -p "$DIST_DIR"
-    install -m 0755 "$TARGET_BIN" "$DIST_BIN"
+    publish_binary "$TARGET_BIN" || exit 1
   else
     log "Cannot build rm-monitor: install cargo (rustup or apt install cargo) or docker/podman."
     exit 1
@@ -181,6 +204,7 @@ main() {
   else
     log "Ready: $DIST_BIN"
   fi
+  printf "0\n" >&2
 }
 
 main "$@"
