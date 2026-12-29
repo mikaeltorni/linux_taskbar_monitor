@@ -24,7 +24,7 @@ cd linux_taskbar_monitor
 bash install.sh --default
 ```
 
-Then reload GNOME. On X11, press `Alt+F2`, type `r` and press `Enter`. On Wayland, log out and back in. The readings appear on the right side of the panel.
+Save your work, then log out and back in to load the extension. On X11, if the managed reload helper is installed, you can run `"$HOME/.local/bin/gnome-shell-reload"` instead. It sounds a warning before restarting GNOME Shell. The readings appear on the right side of the panel.
 
 ## GNOME system monitor features
 

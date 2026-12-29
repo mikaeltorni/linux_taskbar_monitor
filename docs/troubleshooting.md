@@ -21,9 +21,9 @@ If enable fails with “refusing to rewrite list”, the user session D-Bus is n
 reachable from the installer (common over SSH without the session bus). Run the
 installer from the logged-in desktop session instead.
 
-If GNOME Shell does not show the updated indicator immediately, use the X11
-Alt+F2 `r` reload or, on Wayland, log out and back in. Do not reload GNOME
-Shell extensions from an active Wayland session via destructive shortcuts.
+If the updated indicator does not appear, save your work and log out and back in.
+On X11, you can also use the audible reload helper described in the
+[quickstart](../README.md#ubuntu-gnome-system-monitor-quickstart) if it is installed.
 
 If every reading freezes, or the GPU values stay at `--`, GNOME Shell has
 probably dropped the monitor's timers. The panel checks for this when the clock
