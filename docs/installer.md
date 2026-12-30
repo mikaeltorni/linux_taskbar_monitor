@@ -71,14 +71,11 @@ Flags that never wipe the installed extension tree: `--list-*`, `--detect`,
 `--help`, `--reconfigure`, and `--uninstall`. `--configure-component` and
 `--export-selection` also skip core re-extract, but they require the full
 `linux_installation_scripts_functions` framework (included in `.installer-support/`; the built-in fallback exits 1).
-Unknown or empty `--select` aborts **before** core re-extract. Fresh install
-modes (`--default`, `--all`, `--select` with valid ids, interactive) always
-re-run `install_resource_monitor_core`, which re-extracts a clean Resource
-Monitor zip so deselected source patches revert.
+Unknown IDs abort before installation. After you confirm a menu selection or run
+`--default`, `--all` or `--select`, the installer extracts a clean Resource Monitor
+copy and applies the selected features. Omitted source patches disappear.
 
-The Resource Monitor extension is the mandatory core (`install_resource_monitor_core`
-runs before component selection on fresh installs). Optional default-on components:
-
+The Resource Monitor extension is the mandatory core. Optional default-on components:
 | Component id | Description | Default |
 |---|---|---|
 | `rm_refresh_interval` | Update time (100–2000 ms) | on, 500 ms |

@@ -102,6 +102,7 @@ def _fake_tools(directory: Path, home: Path) -> None:
         "dpkg": "exit 0",
         "gsettings": """echo "$*" >> "$GSETTINGS_LOG"
 case "$*" in
+  *"get org.gnome.shell.extensions.resource-monitor refreshtime") echo "0.5" ;;
   *"get org.gnome.shell enabled-extensions") echo "[]" ;;
   "set org.gnome.shell enabled-extensions "*) exit "${ENABLE_STATUS:-0}" ;;
 esac""",
@@ -114,30 +115,32 @@ esac""",
 
 
 def _install(
-    tmp_path: Path, files: dict[str, str], **overrides: str
+    tmp_path: Path, files: dict[str, str], *arguments: str, **overrides: str
 ) -> tuple[subprocess.CompletedProcess[str], Path, str]:
     """Run a core install of a synthetic extension over an existing one.
 
     Parameters: tmp_path - scratch directory; files - extension archive contents;
-    overrides - extra environment variables.
+    arguments - installer action and operands; overrides - extra environment variables.
     Returns: the finished process, extension directory and gsettings calls.
     """
-    print(f"tmp_path={tmp_path} files={sorted(files)} overrides={overrides}")
+    print(f"tmp_path={tmp_path} files={sorted(files)} arguments={arguments} overrides={overrides}")
     home, tools, temporary = (tmp_path / name for name in ("home", "tools", "tmp"))
     for directory in (home, tools, temporary):
-        directory.mkdir()
+        directory.mkdir(exist_ok=True)
     _fake_tools(tools, home)
     archive = tmp_path / "extension.zip"
     with zipfile.ZipFile(archive, "w") as bundle:
         for name, text in files.items():
             bundle.writestr(name, text)
     extension = home / ".local/share/gnome-shell/extensions" / EXTENSION_ID
-    extension.mkdir(parents=True)
-    (extension / "previous").write_text("working", encoding="utf-8")
+    if not extension.exists():
+        extension.mkdir(parents=True)
+        (extension / "previous").write_text("working", encoding="utf-8")
     log = tmp_path / "gsettings.log"
     log.touch()
     env = {
         **{key: value for key, value in os.environ.items() if key != "TBM"},
+        "HOME": str(home),
         "PATH": f"{tools}:{os.environ['PATH']}",
         "TMPDIR": str(temporary),
         "FIXTURE_ZIP": str(archive),
@@ -150,7 +153,7 @@ def _install(
         **overrides,
     }
     result = subprocess.run(
-        ["bash", str(ROOT / "install.sh"), "--select", "rm_refresh_interval"],
+        ["bash", str(ROOT / "install.sh"), *(arguments or ("--select", "rm_refresh_interval"))],
         env=env,
         capture_output=True,
         text=True,
@@ -158,9 +161,10 @@ def _install(
         stdin=subprocess.DEVNULL,
         timeout=120,
     )
-    print(result.stdout, result.stderr)
     assert not list(temporary.iterdir()), "temporary files must be removed"
-    return result, extension, log.read_text(encoding="utf-8")
+    outcome = result, extension, log.read_text(encoding="utf-8")
+    print(outcome)
+    return outcome
 
 
 def test_core_install_publishes_a_patched_extension(tmp_path: Path) -> None:
@@ -255,4 +259,27 @@ def test_compact_spacing_releases_every_width(tmp_path: Path) -> None:
         name = setting.split()[0]
         assert f"resource-monitor {name} 0\n" in calls, name
         assert f"resource-monitor {setting}\n" not in calls, setting
+    print(None)
+
+
+def test_reselection_removes_omitted_source_patch(tmp_path: Path) -> None:
+    """Keep installed patches through reconfiguration and drop omitted ones on selection.
+
+    Parameters: tmp_path - isolated installation directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    result, extension, _ = _install(tmp_path, FILES)
+    assert result.returncode == 0, result.stderr
+    source = extension / "extension.js"
+    marker = "_gradientGetUsageColor"
+    source.write_text(source.read_text() + f"\n// {marker}\n")
+    for action, component, success in (
+        ("--select", "unknown", False),
+        ("--reconfigure", "rm_refresh_interval", True),
+        ("--select", "rm_refresh_interval", True),
+    ):
+        result, _, _ = _install(tmp_path, FILES, action, component)
+        assert (result.returncode == 0) == success, result.stderr
+        assert (marker in source.read_text()) == (component == "unknown" or action == "--reconfigure")
     print(None)
