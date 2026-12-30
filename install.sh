@@ -379,14 +379,14 @@ if [ "$ISC_FRAMEWORK_ACTIVE" -eq 0 ]; then
 fi
 source "$SCRIPT_DIR/installer/components.sh"
 
-# Build prerequisites and install an absent core after accepting a selection.
+# Refresh the core for full selections and preserve it during reconfiguration.
 # Parameters: none.
-# Returns: the prerequisite or core installation status; existing core files are preserved.
+# Returns: the prerequisite or core installation status.
 install_selected_monitor() {
   printf 'parameters=none\n' >&2
   local status=0
   ensure_rm_monitor_tools || status=$?
-  if [[ "$status" == 0 && ! -f "$TARGET_HOME/.local/share/gnome-shell/extensions/$TBM_EXTENSION_ID/metadata.json" ]]; then
+  if [[ "$status" == 0 && ( ${ISC_ARGUMENT_MODE:-} != reconfigure || ! -f "$TARGET_HOME/.local/share/gnome-shell/extensions/$TBM_EXTENSION_ID/metadata.json" ) ]]; then
     install_resource_monitor_core || status=$?
   fi
   printf '%s\n' "$status" >&2

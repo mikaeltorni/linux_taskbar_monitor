@@ -206,8 +206,8 @@ and default selection without starting an installation.
 ### How do I install only selected components?
 
 Pass comma-separated IDs from `--list-components`, for example
-`bash install.sh --select rm_vram,rm_process_popup`. A fresh install still
-installs the mandatory Resource Monitor core before applying the selected
+`bash install.sh --select rm_vram,rm_process_popup`. Each selection removes omitted source patches and
+reinstalls the mandatory Resource Monitor core before applying the selected
 components.
 
 You can repeat `bash install.sh --select rm_process_popup,rm_low_resource_flash`
