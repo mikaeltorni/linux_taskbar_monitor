@@ -221,6 +221,11 @@ wiping the installed extension tree. For example,
 `bash install.sh --reconfigure rm_refresh_interval,rm_vram` re-applies those
 components' settings and patches.
 
+If required extension code or schemas are missing or empty, `--detect` reports
+the monitor components as absent. Reconfigure a previously installed component
+to recover missing files while preserving intact patches. If the missing file
+itself contained optional patches, include those components in the command.
+
 ## Documentation
 
 - [Panel features: popup, spacing and warnings](docs/panel-features.md)

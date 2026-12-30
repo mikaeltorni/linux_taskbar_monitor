@@ -386,8 +386,12 @@ install_selected_monitor() {
   printf 'parameters=none\n' >&2
   local status=0
   ensure_rm_monitor_tools || status=$?
-  if [[ "$status" == 0 && ( ${ISC_ARGUMENT_MODE:-} != reconfigure || ! -f "$TARGET_HOME/.local/share/gnome-shell/extensions/$TBM_EXTENSION_ID/metadata.json" ) ]]; then
-    install_resource_monitor_core || status=$?
+  if (( status == 0 )); then
+    if [[ ${ISC_ARGUMENT_MODE:-} != reconfigure ]]; then
+      install_resource_monitor_core || status=$?
+    elif ! monitor_core_complete "$(resource_monitor_ext_dir)"; then
+      repair_monitor_core "$(resource_monitor_ext_dir)" || status=$?
+    fi
   fi
   printf '%s\n' "$status" >&2
   return "$status"
