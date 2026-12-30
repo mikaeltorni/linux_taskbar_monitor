@@ -41,6 +41,10 @@ detect_rm_low_resource_flash && fail "detect_rm_low_resource_flash should reject
 detect_window_rules && fail "detect_window_rules should reject missing app-rules@local"
 
 # --- Present state: patch markers injected ---------------------------------
+mkdir -p "$EXT_DIR/schemas"
+for file in "${RM_CORE_FILES[@]}"; do
+  printf 'fixture\n' >"$EXT_DIR/$file"
+done
 POPUP_MARKER='Process popup: top resource users per metric over a rolling window'
 printf '_gradientGetUsageColor\n%s\nconst patchedMinutes = 60;\n' "$POPUP_MARKER" >"$EXT_DIR/extension.js"
 printf 'function getDiskUsagePercentStyle() {}\n' >"$EXT_DIR/services/refreshers.js"

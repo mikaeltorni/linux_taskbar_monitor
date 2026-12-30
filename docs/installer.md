@@ -75,6 +75,15 @@ Unknown IDs abort before installation. After you confirm a menu selection or run
 `--default`, `--all` or `--select`, the installer extracts a clean Resource Monitor
 copy and applies the selected features. Omitted source patches disappear.
 
+Detection checks the extension metadata, required JavaScript files, schema XML
+and compiled schemas before checking each monitor feature. Window rules are
+independent. If the core is incomplete, `--reconfigure` uses each requested
+component’s installation receipt to confirm that it was previously installed.
+It downloads and verifies the archive, restores missing files and replaces
+empty required files without resetting desktop settings. Include any features
+whose patched files were lost. Without receipts, use `--select` with the full
+set of features you want to keep.
+
 The Resource Monitor extension is the mandatory core. Optional default-on components:
 | Component id | Description | Default |
 |---|---|---|

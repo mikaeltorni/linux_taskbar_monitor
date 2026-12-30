@@ -23,6 +23,8 @@ _rm_containers_js() { printf '%s/panel/containers.js\n' "$(resource_monitor_ext_
 _rm_refreshers_js() { printf '%s/services/refreshers.js\n' "$(resource_monitor_ext_dir)"; }
 _rm_main_gui_js() { printf '%s/panel/mainGui.js\n' "$(resource_monitor_ext_dir)"; }
 
+source "$SCRIPT_DIR/lib/core_health.sh"
+
 # --- Detection ---------------------------------------------------------------
 # detect_rm_refresh_interval: live check that the component persist file exists
 # and the installed schema refreshtime matches the configured millisecond
@@ -34,6 +36,8 @@ _rm_main_gui_js() { printf '%s/panel/mainGui.js\n' "$(resource_monitor_ext_dir)"
 detect_rm_refresh_interval() {
   printf 'parameters=none\n' >&2
   local status
+  status="$(monitor_detection_mode rm_refresh_interval)"
+  [[ "$status" == live ]] || { printf '%s\n' "$status" >&2; return "$status"; }
   local ext_dir expected actual
   [ -f "$(resource_monitor_refresh_interval_file)" ] || { printf '1\n' >&2; return 1; }
   ext_dir="$(resource_monitor_ext_dir)"
@@ -54,6 +58,8 @@ detect_rm_refresh_interval() {
 detect_rm_gradient_colors() {
   printf 'parameters=none\n' >&2
   local status
+  status="$(monitor_detection_mode rm_gradient_colors)"
+  [[ "$status" == live ]] || { printf '%s\n' "$status" >&2; return "$status"; }
   local js; js="$(_rm_extension_js)"
   [ -f "$js" ] && grep -q "_gradientGetUsageColor" "$js"
   status=$?
@@ -68,6 +74,8 @@ detect_rm_gradient_colors() {
 detect_rm_per_disk() {
   printf 'parameters=none\n' >&2
   local status
+  status="$(monitor_detection_mode rm_per_disk)"
+  [[ "$status" == live ]] || { printf '%s\n' "$status" >&2; return "$status"; }
   local js; js="$(_rm_refreshers_js)"
   [ -f "$js" ] && grep -q "getDiskUsagePercentStyle" "$js"
   status=$?
@@ -84,6 +92,8 @@ detect_rm_per_disk() {
 detect_rm_vram() {
   printf 'parameters=none\n' >&2
   local status
+  status="$(monitor_detection_mode rm_vram)"
+  [[ "$status" == live ]] || { printf '%s\n' "$status" >&2; return "$status"; }
   local js; js="$(_rm_containers_js)"
   [ -f "$js" ] && grep -q "Space separator between GPU usage and VRAM" "$js"
   status=$?
@@ -101,6 +111,8 @@ detect_rm_vram() {
 detect_rm_panel_spacing() {
   printf 'parameters=none\n' >&2
   local status
+  status="$(monitor_detection_mode rm_panel_spacing)"
+  [[ "$status" == live ]] || { printf '%s\n' "$status" >&2; return "$status"; }
   local js disk_marker gpu_marker compact_marker mode
   js="$(_rm_containers_js)"
   disk_marker="Space separator between disk-space activity percent and its unit (stable width)"
@@ -130,6 +142,8 @@ detect_rm_panel_spacing() {
 detect_rm_hide_eth_icon() {
   printf 'parameters=none\n' >&2
   local status
+  status="$(monitor_detection_mode rm_hide_eth_icon)"
+  [[ "$status" == live ]] || { printf '%s\n' "$status" >&2; return "$status"; }
   local js; js="$(_rm_main_gui_js)"
   [ -f "$js" ] && grep -q "Ethernet icon removed: value/unit kept, icon omitted" "$js"
   status=$?
@@ -146,6 +160,8 @@ detect_rm_hide_eth_icon() {
 detect_rm_process_popup() {
   printf 'parameters=none\n' >&2
   local status
+  status="$(monitor_detection_mode rm_process_popup)"
+  [[ "$status" == live ]] || { printf '%s\n' "$status" >&2; return "$status"; }
   local js window
   js="$(_rm_extension_js)"
   [ -f "$js" ] || { printf '1\n' >&2; return 1; }
@@ -164,6 +180,8 @@ detect_rm_process_popup() {
 detect_rm_low_resource_flash() {
   printf 'parameters=none\n' >&2
   local status
+  status="$(monitor_detection_mode rm_low_resource_flash)"
+  [[ "$status" == live ]] || { printf '%s\n' "$status" >&2; return "$status"; }
   local js; js="$(_rm_extension_js)"
   [ -f "$js" ] && grep -q "Low-resource flash support" "$js"
   status=$?

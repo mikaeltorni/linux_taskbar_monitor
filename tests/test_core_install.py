@@ -33,6 +33,7 @@ FILES = {
         page: 1,
       });
 """,
+    "panel/containers.js": "// upstream containers\n",
     "services/settings.js": "indicator._settings.get_int(keys.REFRESH_TIME)\n",
     "services/refreshers.js": "export function refreshCpuValue(indicator) {\n}\n",
     "panel/mainGui.js": """  indicator._cpuValue = _createValueLabel("--");
@@ -282,4 +283,29 @@ def test_reselection_removes_omitted_source_patch(tmp_path: Path) -> None:
         result, _, _ = _install(tmp_path, FILES, action, component)
         assert (result.returncode == 0) == success, result.stderr
         assert (marker in source.read_text()) == (component == "unknown" or action == "--reconfigure")
+    print(None)
+
+
+@pytest.mark.parametrize("missing", ["extension.js", "panel/containers.js", "services/settings.js", SCHEMA, "schemas/gschemas.compiled"])
+def test_repair_incomplete_core(tmp_path: Path, missing: str) -> None:
+    """Reject incomplete cores and repair them without discarding other patches.
+    Parameters: tmp_path - isolated installation directory, missing - damaged file.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} missing={missing}")
+    result, extension, _ = _install(tmp_path, FILES)
+    assert result.returncode == 0, result.stderr
+    peer = extension / "services/refreshers.js"
+    peer.write_text(peer.read_text() + "// getDiskUsagePercentStyle\n")
+    (extension / missing).unlink()
+    for expected in ("absent", "installed"):
+        result, _, _ = _install(tmp_path, FILES, "--detect")
+        assert result.returncode == 0, result.stderr
+        for component in ("rm_refresh_interval", "rm_per_disk"):
+            assert f"{component}\t{expected}" in result.stdout.splitlines(), result.stdout
+        assert (extension / missing).exists() == (expected == "installed")
+        result, _, _ = _install(tmp_path, FILES, "--reconfigure", "rm_refresh_interval")
+        assert result.returncode == 0, result.stderr
+        assert (extension / missing).stat().st_size
+        assert "getDiskUsagePercentStyle" in peer.read_text()
     print(None)
